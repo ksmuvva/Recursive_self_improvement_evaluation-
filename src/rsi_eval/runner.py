@@ -4,23 +4,20 @@ from __future__ import annotations
 
 import json
 import shutil
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
 from agents import Runner
 from agents.run import RunConfig
-from agents.sandbox import Manifest, SandboxRunConfig
-from agents.sandbox.entries import Dir, File
-from agents.sandbox.sandboxes.unix_local import UnixLocalSandboxClient
 
-from .agent import AgentOptions, build_agent
-from .inventory import Inventory, build_inventory, text_path_for
+from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve_mode
+from .inventory import Inventory, build_inventory
 from .render import render_markdown
 from .report import EvaluationReport
 from .self_check import EvalContext
-
-MEMORIES_DIR = "memories"
+from .workspace import EMPTY_DIRS, MEMORIES_DIR, workspace_files, write_workspace
 
 
 @dataclass
@@ -42,23 +39,16 @@ class RunOutcome:
     unresolved: list[str]
 
 
-def build_manifest(inv: Inventory, settings: RunSettings, with_memory: bool) -> Manifest:
-    # Files are copied in as bytes rather than mounted, so the user's folders can live
-    # anywhere on disk and the agent can never change the originals.
+def build_manifest(inv: Inventory, settings: RunSettings, with_memory: bool):
+    """The sandbox-mode workspace, as an SDK manifest."""
+    from agents.sandbox import Manifest
+    from agents.sandbox.entries import Dir, File
+
     entries: dict = {
-        "inputs/inventory.json": File(content=json.dumps(inv.to_json(), indent=2).encode()),
-        "output/refined": Dir(),
+        rel: File(content=content)
+        for rel, content in workspace_files(inv, settings.state_dir, with_memory).items()
     }
-    for kind, files in (("sources", inv.sources), ("summaries", inv.summaries)):
-        for f in files:
-            entries[f"inputs/{kind}/{f.rel}"] = File(content=f.path.read_bytes())
-            text = f.text if f.text else f"[could not read this file: {f.error}]"
-            entries[f"inputs/text/{kind}/{text_path_for(f.rel)}"] = File(content=text.encode())
-    memories = settings.state_dir / MEMORIES_DIR
-    if with_memory and memories.is_dir():
-        for path in sorted(p for p in memories.rglob("*") if p.is_file()):
-            rel = path.relative_to(memories).as_posix()
-            entries[f"{MEMORIES_DIR}/{rel}"] = File(content=path.read_bytes())
+    entries.update({rel: Dir() for rel in EMPTY_DIRS})
     return Manifest(entries=entries)
 
 
@@ -77,12 +67,44 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
     if not inv.summaries:
         raise SystemExit(f"No supported summary files found in {settings.summary_dir}")
 
-    manifest = build_manifest(inv, settings, with_memory=options.memory)
-    agent = build_agent(options, manifest)
+    options = replace(options, state_dir=settings.state_dir)
     context = EvalContext(
         inventory=inv, max_rounds=settings.max_self_check_rounds, refine=options.refine
     )
+    if resolve_mode(options.mode) == "local":
+        report = await _run_local(inv, settings, options, context)
+    else:
+        report = await _run_sandbox(inv, settings, options, context)
+    return _save(report, context, settings)
 
+
+async def _run_local(
+    inv: Inventory, settings: RunSettings, options: AgentOptions, context: EvalContext
+) -> EvaluationReport:
+    agent = build_local_agent(options)
+    with tempfile.TemporaryDirectory(prefix="rsi-eval-") as tmp:
+        workspace = Path(tmp)
+        write_workspace(workspace, workspace_files(inv, settings.state_dir, with_sdk_memory=False))
+        context.workspace_root = workspace
+        result = await Runner.run(
+            agent,
+            _kickoff_message(inv),
+            context=context,
+            max_turns=settings.max_turns,
+            run_config=RunConfig(workflow_name="RSIEvaluator"),
+        )
+        _collect(workspace, settings, keep_memory=False)
+    return result.final_output
+
+
+async def _run_sandbox(
+    inv: Inventory, settings: RunSettings, options: AgentOptions, context: EvalContext
+) -> EvaluationReport:
+    from agents.sandbox import SandboxRunConfig
+    from agents.sandbox.sandboxes.unix_local import UnixLocalSandboxClient
+
+    manifest = build_manifest(inv, settings, with_memory=options.memory)
+    agent = build_sandbox_agent(options, manifest)
     client = UnixLocalSandboxClient()
     sandbox = await client.create(manifest=manifest)
     workspace = Path(sandbox.state.manifest.root)
@@ -101,12 +123,10 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
                     workflow_name="RSIEvaluator",
                 ),
             )
-        report: EvaluationReport = result.final_output
         _collect(workspace, settings, keep_memory=options.memory)
     finally:
         await client.delete(sandbox)
-
-    return _save(report, context, settings)
+    return result.final_output
 
 
 def _collect(workspace: Path, settings: RunSettings, keep_memory: bool) -> None:

@@ -1,8 +1,8 @@
-"""Run the real agent loop and sandbox end to end, with a scripted model instead of an API call."""
+"""Run the real agent loop end to end in both modes, with a scripted model instead of an API call."""
 
 import json
-from pathlib import Path
 
+import pytest
 from openai.types.responses import ResponseFunctionToolCall
 from reports import good_report
 
@@ -13,12 +13,18 @@ from rsi_eval import agent as agent_module
 from rsi_eval.agent import AgentOptions
 from rsi_eval.runner import RunSettings, run_evaluation
 
+SKILL = "---\nname: faithfulness-check\ndescription: Check every claim.\n---\nStep 1: split claims.\n"
+
+
+def submit(report):
+    return ("submit_evaluation", {"report": report.model_dump()})
+
 
 class ScriptedModel(Model):
-    """Submits a flawed report first, then a corrected one, recording what it was shown."""
+    """Makes the scripted tool calls in order, recording what it was shown."""
 
-    def __init__(self, reports):
-        self.reports = list(reports)
+    def __init__(self, calls):
+        self.calls = list(calls)
         self.seen_tools: list[str] = []
         self.seen_inputs: list = []
         self.instructions = ""
@@ -28,38 +34,47 @@ class ScriptedModel(Model):
         self.instructions = system_instructions or ""
         self.seen_tools = [t.name for t in tools]
         self.seen_inputs.append(input)
-        report = self.reports.pop(0)
-        call = ResponseFunctionToolCall(
-            id=f"fc_{len(self.reports)}", call_id=f"call_{len(self.reports)}", type="function_call",
-            name="submit_evaluation", arguments=json.dumps({"report": report.model_dump()}),
-        )
+        name, args = self.calls.pop(0)
+        n = len(self.calls)
+        call = ResponseFunctionToolCall(id=f"fc_{n}", call_id=f"call_{n}", type="function_call",
+                                        name=name, arguments=json.dumps(args))
         return ModelResponse(output=[call], usage=Usage(), response_id=None)
 
     def stream_response(self, *args, **kwargs):
         raise NotImplementedError
 
 
-async def test_agent_revises_until_self_check_passes(sample_dirs, tmp_path, monkeypatch):
-    flawed = good_report()
-    flawed.evaluations[0].runs[1].issues[0].source_quote = "production beat the forecast"
-    model = ScriptedModel([flawed, good_report()])
+def use_model(monkeypatch, model):
+    for name in ("build_local_agent", "build_sandbox_agent"):
+        real = getattr(agent_module, name)
 
-    real_build = agent_module.build_agent
+        def patched(*a, _real=real, **kw):
+            built = _real(*a, **kw)
+            built.model = model
+            return built
 
-    def build_with_fake_model(options, manifest=None):
-        agent = real_build(options, manifest)
-        agent.model = model
-        return agent
+        monkeypatch.setattr(f"rsi_eval.runner.{name}", patched)
 
-    monkeypatch.setattr("rsi_eval.runner.build_agent", build_with_fake_model)
-    monkeypatch.chdir(tmp_path)  # input folders outside the working directory must still work
 
+async def run(sample_dirs, tmp_path, mode, skills_dir=None):
     sources, summaries = sample_dirs
-    outcome = await run_evaluation(
+    return await run_evaluation(
         RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
                     state_dir=tmp_path / "state"),
-        AgentOptions(tools_dir=tmp_path / "no_tools", skills_dir=tmp_path / "no_skills", memory=False),
+        AgentOptions(tools_dir=tmp_path / "no_tools", skills_dir=skills_dir or tmp_path / "no_skills",
+                     memory=False, mode=mode),
     )
+
+
+@pytest.mark.parametrize("mode", ["sandbox", "local"])
+async def test_agent_revises_until_self_check_passes(mode, sample_dirs, tmp_path, monkeypatch):
+    flawed = good_report()
+    flawed.evaluations[0].runs[1].issues[0].source_quote = "production beat the forecast"
+    model = ScriptedModel([submit(flawed), submit(good_report())])
+    use_model(monkeypatch, model)
+    monkeypatch.chdir(tmp_path)  # input folders outside the working directory must still work
+
+    outcome = await run(sample_dirs, tmp_path, mode)
 
     # The agent was rejected once, saw why, and its second submission was accepted.
     assert outcome.attempts == 2
@@ -79,3 +94,43 @@ async def test_agent_revises_until_self_check_passes(sample_dirs, tmp_path, monk
     assert "solar_report_Run2_summary.txt" in outcome.report_md.read_text()
     lessons = (tmp_path / "state" / "lessons.jsonl").read_text().splitlines()
     assert json.loads(lessons[0])["lessons"] == ["Check numeric claims against the source first."]
+
+
+async def test_local_mode_tools_work_on_the_workspace(sample_dirs, tmp_path, monkeypatch):
+    skills = tmp_path / "skills"
+    (skills / "faithfulness-check").mkdir(parents=True)
+    (skills / "faithfulness-check" / "SKILL.md").write_text(SKILL)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "lessons.jsonl").write_text(
+        json.dumps({"lessons": ["Watch for invented numbers."]}) + "\n")
+
+    model = ScriptedModel([
+        ("list_files", {"path": "inputs/text"}),
+        ("read_file", {"path": "inputs/text/sources/solar_report.md.txt", "start_line": 1,
+                       "max_lines": 3}),
+        ("read_file", {"path": "../../etc/passwd", "start_line": 1, "max_lines": 3}),
+        ("load_skill", {"name": "faithfulness-check"}),
+        ("write_file", {"path": "inputs/sources/solar_report.md", "content": "tampered"}),
+        submit(good_report()),
+    ])
+    use_model(monkeypatch, model)
+    sources, summaries = sample_dirs
+    outcome = await run_evaluation(
+        RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
+                    state_dir=tmp_path / "state"),
+        AgentOptions(tools_dir=tmp_path / "no_tools", skills_dir=skills, mode="local"),
+    )
+
+    assert outcome.attempts == 1
+    assert {"list_files", "read_file", "write_file", "load_skill"} <= set(model.seen_tools)
+    # Skill index and earlier lessons are in the instructions.
+    assert "faithfulness-check" in model.instructions
+    assert "Watch for invented numbers." in model.instructions
+
+    transcript = json.dumps(model.seen_inputs[-1], default=str)
+    assert "inputs/text/sources/solar_report.md.txt" in transcript  # list_files
+    assert "Community Solar Pilot" in transcript  # read_file
+    assert "outside the workspace" in transcript  # path escape refused
+    assert "Step 1: split claims." in transcript  # load_skill
+    assert "only write under output/" in transcript  # inputs are read-only
+    assert sources.joinpath("solar_report.md").read_text().startswith("# Community Solar Pilot")

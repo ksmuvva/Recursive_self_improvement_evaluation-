@@ -1,21 +1,33 @@
-"""Build the RSIEvaluator agent: one autonomous agent, its tools, skills and memory."""
+"""Build the RSIEvaluator agent: one autonomous agent, its tools, skills and memory.
+
+There is one agent with two ways to run it:
+
+- ``sandbox`` (Mac and Linux): an SDK ``SandboxAgent`` with a shell and filesystem
+  in a temporary local workspace, SDK skills and SDK memory.
+- ``local`` (Windows): a plain SDK ``Agent`` with file tools on a temporary
+  folder, a ``load_skill`` tool, and lessons from earlier runs in its instructions.
+
+Both get the same goal, workspace layout, user tools, skills and self-check, and
+both finish the same way: only through a submission that passes the self-check.
+"""
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
-from agents import ModelSettings, Tool
-from agents.sandbox import Manifest, SandboxAgent
-from agents.sandbox.capabilities import Capability, Compaction, Filesystem, Memory, Shell
-from agents.sandbox.config import MemoryGenerateConfig
+from agents import Agent, ModelSettings, Tool
 
-from .discovery import load_tools, skills_capability
+from .discovery import load_tools, skill_index
 from .instructions import build_instructions
 from .report import EvaluationReport
 from .self_check import EvalContext, finish_when_accepted, submit_evaluation
 
 AGENT_NAME = "RSIEvaluator"
+
+Mode = Literal["auto", "sandbox", "local"]
 
 MEMORY_FOCUS = """\
 Remember what makes this agent a better summary evaluator next time: evaluation
@@ -30,33 +42,27 @@ about a specific document's content.
 class AgentOptions:
     tools_dir: Path = Path("tools")
     skills_dir: Path = Path("skills")
+    state_dir: Path = Path(".rsi_state")
     model: str | None = None  # None = the Agents SDK default model
     refine: bool = False
     memory: bool = True
+    mode: Mode = "auto"
     extra_tools: list[Tool] = field(default_factory=list)
     extra_instructions: str = ""
 
 
-def build_agent(options: AgentOptions, manifest: Manifest | None = None) -> SandboxAgent[EvalContext]:
-    tools: list[Tool] = [submit_evaluation, *load_tools(options.tools_dir), *options.extra_tools]
+def resolve_mode(mode: Mode, platform: str = sys.platform) -> Literal["sandbox", "local"]:
+    """``auto`` picks the sandbox on Mac and Linux and local mode on Windows."""
+    if mode != "auto":
+        return mode
+    return "local" if platform.startswith(("win", "cygwin", "msys")) else "sandbox"
 
-    capabilities: list[Capability] = [Filesystem(), Shell(), Compaction()]
-    skills = skills_capability(options.skills_dir)
-    if skills is not None:
-        capabilities.append(skills)
-    if options.memory:
-        capabilities.append(Memory(generate=MemoryGenerateConfig(extra_prompt=MEMORY_FOCUS)))
 
-    kwargs = {}
-    if options.model:
-        kwargs["model"] = options.model
-
-    return SandboxAgent[EvalContext](
+def _common_kwargs(options: AgentOptions, mode_tools: list[Tool], instructions: str) -> dict:
+    kwargs = dict(
         name=AGENT_NAME,
-        instructions=build_instructions(options.refine) + options.extra_instructions,
-        tools=tools,
-        capabilities=capabilities,
-        default_manifest=manifest,
+        instructions=instructions + options.extra_instructions,
+        tools=[submit_evaluation, *mode_tools, *load_tools(options.tools_dir), *options.extra_tools],
         output_type=EvaluationReport,
         # The agent must act through tools on every turn, so the only way to finish is a
         # submission that passes the self-check (or the round limit). The agent decides
@@ -64,5 +70,48 @@ def build_agent(options: AgentOptions, manifest: Manifest | None = None) -> Sand
         tool_use_behavior=finish_when_accepted,
         model_settings=ModelSettings(tool_choice="required", parallel_tool_calls=False),
         reset_tool_choice=False,
-        **kwargs,
     )
+    if options.model:
+        kwargs["model"] = options.model
+    return kwargs
+
+
+def build_local_agent(options: AgentOptions) -> Agent[EvalContext]:
+    from .local_mode import local_tools, recent_lessons
+
+    instructions = build_instructions(
+        options.refine,
+        local=True,
+        skills=skill_index(options.skills_dir),
+        lessons=recent_lessons(options.state_dir) if options.memory else [],
+    )
+    return Agent[EvalContext](
+        **_common_kwargs(options, local_tools(options.skills_dir), instructions)
+    )
+
+
+def build_sandbox_agent(options: AgentOptions, manifest=None):
+    from agents.sandbox import SandboxAgent
+    from agents.sandbox.capabilities import Compaction, Filesystem, Memory, Shell
+    from agents.sandbox.config import MemoryGenerateConfig
+
+    from .discovery import skills_capability
+
+    capabilities = [Filesystem(), Shell(), Compaction()]
+    skills = skills_capability(options.skills_dir)
+    if skills is not None:
+        capabilities.append(skills)
+    if options.memory:
+        capabilities.append(Memory(generate=MemoryGenerateConfig(extra_prompt=MEMORY_FOCUS)))
+
+    return SandboxAgent[EvalContext](
+        **_common_kwargs(options, [], build_instructions(options.refine)),
+        capabilities=capabilities,
+        default_manifest=manifest,
+    )
+
+
+def build_agent(options: AgentOptions, manifest=None):
+    if resolve_mode(options.mode) == "local":
+        return build_local_agent(options)
+    return build_sandbox_agent(options, manifest)

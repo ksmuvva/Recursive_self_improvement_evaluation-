@@ -66,5 +66,43 @@ Do not write new summaries. Leave `refined_summaries` empty.
 """
 
 
-def build_instructions(refine: bool) -> str:
-    return BASE_INSTRUCTIONS + "\n" + (REFINE_ON if refine else REFINE_OFF)
+LOCAL_TOOLS = """\
+## Working in your workspace
+Use `list_files` and `read_file` (it reads a range of lines, so work through long
+files in parts) to look around. Use `write_file` to save anything under `output/`.
+"""
+
+
+def _skills_section(skills: list[tuple[str, str]]) -> str:
+    lines = ["## Skills", "Load a skill with `load_skill` when it fits what you are doing:"]
+    lines += [f"- `{name}`: {desc or '(no description)'}" for name, desc in skills]
+    return "\n".join(lines) + "\n"
+
+
+def _lessons_section(lessons: list[str]) -> str:
+    lines = ["## Lessons from your earlier runs"]
+    lines += [f"- {lesson}" for lesson in lessons]
+    return "\n".join(lines) + "\n"
+
+
+def build_instructions(
+    refine: bool,
+    *,
+    local: bool = False,
+    skills: list[tuple[str, str]] | None = None,
+    lessons: list[str] | None = None,
+) -> str:
+    """Instructions for either mode.
+
+    In sandbox mode the SDK adds its own notes on the shell, skills and memory.
+    In local mode the same information comes from here: the file tools, the
+    skill index, and lessons from earlier runs.
+    """
+    parts = [BASE_INSTRUCTIONS, REFINE_ON if refine else REFINE_OFF]
+    if local:
+        parts.append(LOCAL_TOOLS)
+        if skills:
+            parts.append(_skills_section(skills))
+        if lessons:
+            parts.append(_lessons_section(lessons))
+    return "\n".join(parts)
