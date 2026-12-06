@@ -1,0 +1,209 @@
+"""The agent's self-check gate.
+
+The agent finishes by calling ``submit_evaluation``. The tool checks the report
+against the actual files (do the quotes really appear? is every summary
+accounted for? are runs compared?). If it finds problems, the problems go back
+to the agent, which revises and resubmits. The run only ends when a submission
+passes, or when the round limit is hit, in which case the remaining problems are
+kept in the saved report. Nothing here decides *how* to evaluate; that stays
+with the agent.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from agents import FunctionToolResult, RunContextWrapper, ToolsToFinalOutputResult, function_tool
+
+from .inventory import Inventory
+from .report import EvaluationReport
+
+SUBMIT_TOOL_NAME = "submit_evaluation"
+
+
+@dataclass
+class EvalContext:
+    """Per-run state shared with the agent's core tool."""
+
+    inventory: Inventory
+    max_rounds: int = 3
+    refine: bool = False
+    workspace_root: Path | None = None  # set once the sandbox exists
+    attempts: int = 0
+    history: list[list[str]] = field(default_factory=list)  # problems found per attempt
+    accepted: EvaluationReport | None = None
+    unresolved: list[str] = field(default_factory=list)
+
+
+_TRANSLATE = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
+                            "–": "-", "—": "-", " ": " "})
+
+
+def _normalise(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text).translate(_TRANSLATE).lower()
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _quote_found(quote: str, text: str | None) -> bool:
+    if text is None:
+        return False
+    q = _normalise(quote).strip(" .\"'")
+    if not q:
+        return True
+    if q in _normalise(text):
+        return True
+    # Allow an elided quote ("first part ... last part") if every part is present in order.
+    parts = [p.strip(" .\"'") for p in re.split(r"\.\.\.|…", q) if p.strip(" .\"'")]
+    if len(parts) > 1:
+        haystack, pos = _normalise(text), 0
+        for part in parts:
+            pos = haystack.find(part, pos)
+            if pos < 0:
+                return False
+            pos += len(part)
+        return True
+    return False
+
+
+def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
+    """Return a list of concrete problems with the report; empty means it passes."""
+    inv = ctx.inventory
+    problems: list[str] = []
+    source_names = {s.rel for s in inv.sources}
+    summary_names = {s.rel for s in inv.summaries}
+    refined_texts = _refined_texts(report, ctx, problems)
+
+    seen_sources: set[str] = set()
+    seen_summaries: set[str] = set()
+
+    for ev in report.evaluations:
+        if ev.source_file not in source_names:
+            problems.append(f"Unknown source_file '{ev.source_file}'. Use names from inventory.json.")
+            continue
+        seen_sources.add(ev.source_file)
+        source_text = inv.source_text(ev.source_file)
+        run_files = []
+        for run in ev.runs:
+            where = f"{ev.source_file} / {run.summary_file}"
+            if run.summary_file in refined_texts:
+                summary_text = refined_texts[run.summary_file]
+            elif run.summary_file in summary_names:
+                summary_text = inv.summary_text(run.summary_file)
+                seen_summaries.add(run.summary_file)
+            else:
+                problems.append(f"{where}: unknown summary_file. Use names from inventory.json.")
+                continue
+            run_files.append(run.summary_file)
+            if not run.scores:
+                problems.append(f"{where}: no criterion scores.")
+            for s in run.scores:
+                if not 1 <= s.score <= 5:
+                    problems.append(f"{where}: score for '{s.criterion}' is {s.score}; use 1 to 5.")
+            for i, issue in enumerate(run.issues, 1):
+                if issue.summary_quote and not _quote_found(issue.summary_quote, summary_text):
+                    problems.append(
+                        f"{where}: issue {i} summary_quote is not in the summary text: "
+                        f"\"{issue.summary_quote[:120]}\". Copy it exactly."
+                    )
+                if issue.source_quote and not _quote_found(issue.source_quote, source_text):
+                    problems.append(
+                        f"{where}: issue {i} source_quote is not in the source text: "
+                        f"\"{issue.source_quote[:120]}\". Copy it exactly."
+                    )
+                if not issue.summary_quote and not issue.source_quote:
+                    problems.append(f"{where}: issue {i} has no evidence quote at all.")
+
+        if len(run_files) >= 2:
+            if not ev.comparisons:
+                problems.append(
+                    f"{ev.source_file}: has {len(run_files)} runs but no run comparisons."
+                )
+            covered = set()
+            for c in ev.comparisons:
+                for name in (c.run_a, c.run_b):
+                    if name not in run_files:
+                        problems.append(
+                            f"{ev.source_file}: comparison names '{name}', which is not one of its runs."
+                        )
+                covered.update({c.run_a, c.run_b})
+            missing = set(run_files) - covered
+            if ev.comparisons and missing:
+                problems.append(
+                    f"{ev.source_file}: runs never compared: {', '.join(sorted(missing))}."
+                )
+            if not ev.trend:
+                problems.append(f"{ev.source_file}: has several runs but no trend.")
+
+    for name in sorted(source_names - seen_sources - set(report.unmatched_sources)):
+        problems.append(f"Source '{name}' is neither evaluated nor listed in unmatched_sources.")
+    for name in sorted(summary_names - seen_summaries - set(report.unmatched_summaries)):
+        problems.append(f"Summary '{name}' is neither evaluated nor listed in unmatched_summaries.")
+
+    if not report.self_critique.strip():
+        problems.append("self_critique is empty: say what you checked and corrected.")
+    return problems
+
+
+def _refined_texts(
+    report: EvaluationReport, ctx: EvalContext, problems: list[str]
+) -> dict[str, str]:
+    """Load the refined summaries the agent says it wrote (name -> text)."""
+    if not report.refined_summaries:
+        return {}
+    if not ctx.refine:
+        problems.append("refined_summaries is not empty, but refining is off for this run.")
+        return {}
+    texts: dict[str, str] = {}
+    for name in report.refined_summaries:
+        if not name.startswith("refined/"):
+            problems.append(f"Refined summary '{name}' must be named 'refined/<file name>'.")
+            continue
+        if ctx.workspace_root is None:
+            texts[name] = ""
+            continue
+        path = ctx.workspace_root / "output" / name
+        if path.is_file():
+            texts[name] = path.read_text(encoding="utf-8", errors="replace")
+        else:
+            problems.append(f"Refined summary '{name}' was not found at output/{name}.")
+    return texts
+
+
+@function_tool(name_override=SUBMIT_TOOL_NAME)
+def submit_evaluation(ctx: RunContextWrapper[EvalContext], report: EvaluationReport) -> str:
+    """Submit your finished evaluation. It is checked against the real files.
+
+    If problems are found you get them back as a list: fix them and call this
+    tool again. The run ends only when a submission is accepted.
+
+    Args:
+        report: The complete evaluation report.
+    """
+    state = ctx.context
+    state.attempts += 1
+    problems = validate(report, state)
+    state.history.append(problems)
+    if not problems:
+        state.accepted = report
+        return "ACCEPTED"
+    if state.attempts >= state.max_rounds:
+        state.accepted = report
+        state.unresolved = problems
+        return "ACCEPTED_WITH_UNRESOLVED_PROBLEMS (round limit reached)"
+    listed = "\n".join(f"- {p}" for p in problems)
+    return (
+        f"REJECTED (attempt {state.attempts} of {state.max_rounds}). Fix these problems, "
+        f"re-check your evaluation, and call {SUBMIT_TOOL_NAME} again:\n{listed}"
+    )
+
+
+def finish_when_accepted(
+    ctx: RunContextWrapper[EvalContext], results: list[FunctionToolResult]
+) -> ToolsToFinalOutputResult:
+    """Stop the agent only once a submission has been accepted."""
+    if any(r.tool.name == SUBMIT_TOOL_NAME for r in results) and ctx.context.accepted is not None:
+        return ToolsToFinalOutputResult(is_final_output=True, final_output=ctx.context.accepted)
+    return ToolsToFinalOutputResult(is_final_output=False)
