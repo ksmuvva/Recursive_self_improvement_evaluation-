@@ -23,6 +23,7 @@ from agents import Agent, ModelSettings, Tool
 from .discovery import load_tools, skill_index
 from .instructions import build_instructions
 from .report import EvaluationReport
+from .rubric import DEFAULT_RUBRIC, load_rubric
 from .self_check import EvalContext, finish_when_accepted, submit_evaluation
 
 AGENT_NAME = "RSIEvaluator"
@@ -47,6 +48,7 @@ class AgentOptions:
     refine: bool = False
     memory: bool = True
     mode: Mode = "auto"
+    rubric_path: Path | None = DEFAULT_RUBRIC
     extra_tools: list[Tool] = field(default_factory=list)
     extra_instructions: str = ""
 
@@ -81,6 +83,7 @@ def build_local_agent(options: AgentOptions) -> Agent[EvalContext]:
 
     instructions = build_instructions(
         options.refine,
+        rubric=load_rubric(options.rubric_path),
         local=True,
         skills=skill_index(options.skills_dir),
         lessons=recent_lessons(options.state_dir) if options.memory else [],
@@ -105,7 +108,9 @@ def build_sandbox_agent(options: AgentOptions, manifest=None):
         capabilities.append(Memory(generate=MemoryGenerateConfig(extra_prompt=MEMORY_FOCUS)))
 
     return SandboxAgent[EvalContext](
-        **_common_kwargs(options, [], build_instructions(options.refine)),
+        **_common_kwargs(
+            options, [], build_instructions(options.refine, rubric=load_rubric(options.rubric_path))
+        ),
         capabilities=capabilities,
         default_manifest=manifest,
     )

@@ -10,12 +10,22 @@ def test_empty_folders_give_nothing(tmp_path):
     assert load_tools(tmp_path / "missing") == []
 
 
-def test_repo_tools_and_skills_folders_start_empty():
+def test_repo_tools_start_empty_and_skills_are_the_sme_metrics():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
     assert load_tools(root / "tools") == []
-    assert list_skills(root / "skills") == []
+    assert list_skills(root / "skills") == ["coherence", "consistency", "fluency", "relevance"]
+
+
+def test_sandbox_skills_work_from_any_folder(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    skills_dir = Path(__file__).resolve().parents[1] / "skills"
+    monkeypatch.chdir(tmp_path)  # skills folder is outside the working folder
+    cap = skills_capability(skills_dir)
+    assert sorted(s.name for s in cap.skills) == ["coherence", "consistency", "fluency", "relevance"]
+    assert all(s.description for s in cap.skills)
 
 
 TOOL_FILE = '''

@@ -27,6 +27,7 @@ Reports are written to `output/` as JSON and Markdown.
 | `--source`, `--summaries` | The two input folders (required) |
 | `--output` | Where reports go (default `output/`) |
 | `--refine` | Let the agent write an improved summary as the next run |
+| `--rubric` | Scoring rubric (default `rubric/sme_metrics.json`) |
 | `--model` | Model name (default: the Agents SDK default) |
 | `--state` | Where the agent keeps its memory between runs (default `.rsi_state/`) |
 | `--no-memory` | Run without reading or updating memory |
@@ -108,11 +109,45 @@ Windows; local mode never imports them. Force either mode with
    skills and check them against human-labelled examples, using the history in
    `lessons.jsonl`.
 
+## Scoring rubric: the SME metrics
+
+Every summary is scored on the same four metrics that end users (SMEs) use,
+defined in `rubric/sme_metrics.json` (taken from the SME metrics document):
+
+| Metric | What it judges | Uses the source? |
+| --- | --- | --- |
+| `coherence` | structure, logical order and flow of the summary | no (only for the topic) |
+| `fluency` | grammar, spelling and syntax | no |
+| `relevance` | selection and prioritisation of the important content | yes |
+| `consistency` | factual accuracy against the source, including unsupported or overstated facts | yes |
+
+Each metric is scored 1–5 (1 Very poor, 2 Poor, 3 Adequate, 4 Good, 5 Very good;
+bands Poor 1–2, Fair 3, Good 4–5) using the SME score anchors. The verdict
+follows the bands: **pass** if every metric is 4–5, **fail** if any metric is
+1–2, otherwise **needs_improvement**.
+
+Each metric has a skill (`skills/coherence/`, `skills/fluency/`,
+`skills/relevance/`, `skills/consistency/`) with the SME definition, anchors and
+assessment steps, plus how to reason through them:
+
+- **Chain of thought:** the agent works through the metric's steps in order (for
+  consistency, for example: split the summary into claims, classify each as
+  supported, implied, unsupported or contradicted, check that implied facts are
+  flagged as implied) and records each step in `reasoning`.
+- **Tree of thought:** before deciding, it weighs at least two candidate scores,
+  writes the case for and against each against the anchor wording, prunes the
+  ones the evidence rules out, and records them in `candidates`, with
+  `rationale` saying why the winner won.
+
+The self-check enforces this: every summary must have exactly the rubric's
+metrics, each with reasoning steps and at least two candidate scores (including
+the chosen one), and the verdict must match the rule. Use `--rubric` to point at
+a different rubric file.
+
 ## The report
 
-For every source: scores per run (faithfulness, coverage, coherence,
-conciseness, fluency, each 1–5 with a reason), a verdict (`pass`,
-`needs_improvement`, `fail`), issues with exact quotes from the summary and the
+For every source: the four metric scores per run, each with its reasoning and the
+scores considered, the verdict, issues with exact quotes from the summary and the
 source, and for sources with several runs, pairwise comparisons (`equivalent`,
 `minor_differences` or `materially_different`, with shared points, points only in
 one run, contradictions and which run is better) plus the trend across runs.
@@ -138,7 +173,8 @@ with `_` are ignored. Two tools with the same name are an error.
 
 ## Adding skills
 
-`skills/` starts empty. Add a folder with a `SKILL.md` and the agent can use it:
+`skills/` holds one skill per SME metric. Add a folder with a `SKILL.md` and the
+agent can use it too:
 
 ```
 skills/
@@ -168,14 +204,16 @@ src/rsi_eval/
   instructions.py  the agent's goal and quality bar (not a step-by-step script)
   self_check.py    submit_evaluation and the checks it runs
   report.py        the report schema
+  rubric.py        loads the scoring rubric
   documents.py     file-to-text extractors
   inventory.py     scans the folders and suggests summary/source pairs
   discovery.py     loads tools/ and skills/
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
   cli.py           rsi-eval command
+rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule
 tools/             your tools (empty)
-skills/            your skills (empty)
+skills/            one skill per SME metric
 examples/sample/   two sources, three summaries (Run2 of the solar report has errors)
 tests/             offline tests, including a full agent run with a scripted model
 ```

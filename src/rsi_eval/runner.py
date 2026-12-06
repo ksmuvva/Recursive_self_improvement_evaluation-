@@ -16,6 +16,7 @@ from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve
 from .inventory import Inventory, build_inventory
 from .render import render_markdown
 from .report import EvaluationReport
+from .rubric import load_rubric
 from .self_check import EvalContext
 from .workspace import EMPTY_DIRS, MEMORIES_DIR, workspace_files, write_workspace
 
@@ -69,7 +70,10 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
 
     options = replace(options, state_dir=settings.state_dir)
     context = EvalContext(
-        inventory=inv, max_rounds=settings.max_self_check_rounds, refine=options.refine
+        inventory=inv,
+        rubric=load_rubric(options.rubric_path),
+        max_rounds=settings.max_self_check_rounds,
+        refine=options.refine,
     )
     if resolve_mode(options.mode) == "local":
         report = await _run_local(inv, settings, options, context)

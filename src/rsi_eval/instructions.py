@@ -27,8 +27,13 @@ one evaluation report with the `submit_evaluation` tool.
 - `output/`: anything you want to keep from this run.
 
 ## What a good evaluation looks like
-- Judge each summary on at least faithfulness, coverage, coherence, conciseness
-  and fluency, scored 1 to 5 with a reason, plus an overall verdict.
+- Score each summary on the metrics of your scoring rubric (below), 1 to 5 each,
+  plus an overall verdict.
+- Reason before you score. For every metric, think step by step through its
+  assessment steps (chain of thought) and record those steps in `reasoning`.
+  Then weigh at least two candidate scores, arguing the case for and against
+  each, before choosing one (tree of thought); record them in `candidates` and
+  say in `rationale` why the winner won.
 - Every issue is backed by evidence: copy the exact words from the summary,
   and from the source where relevant. Never paraphrase inside a quote.
 - Faithfulness comes first: a fluent summary that states something the source
@@ -85,9 +90,40 @@ def _lessons_section(lessons: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+DEFAULT_METRICS = """\
+## Scoring rubric
+Score every summary on faithfulness, coverage, coherence, conciseness and
+fluency, 1 to 5 each, with an overall verdict of pass, needs_improvement or fail.
+"""
+
+
+def rubric_section(rubric) -> str:
+    """The rubric, as the agent sees it. The full procedure for each metric is in its skill."""
+    if rubric is None:
+        return DEFAULT_METRICS
+    lines = [
+        f"## Scoring rubric: {rubric.name}",
+        "Score every summary on exactly these metrics (use these names as `criterion`):",
+    ]
+    for m in rubric.metrics:
+        source = "needs the source" if m.needs_source else "judge the summary alone"
+        lines.append(f"- `{m.name}`: {m.short} ({source}). Skill: `{m.skill}`.")
+    labels = ", ".join(f"{k} = {v}" for k, v in rubric.scale.labels.items())
+    lines += [
+        f"Scale: {labels}.",
+        f"Verdict: {rubric.verdict_rule.description}",
+        "Each metric judges one thing only. Do not let a problem lower a metric it does not belong to"
+        " (e.g. an omission is relevance, not consistency).",
+        "Load the skill for a metric before scoring it: it has the definition, the score anchors,"
+        " the SME assessment steps and how to reason through them.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def build_instructions(
     refine: bool,
     *,
+    rubric=None,
     local: bool = False,
     skills: list[tuple[str, str]] | None = None,
     lessons: list[str] | None = None,
@@ -98,7 +134,7 @@ def build_instructions(
     In local mode the same information comes from here: the file tools, the
     skill index, and lessons from earlier runs.
     """
-    parts = [BASE_INSTRUCTIONS, REFINE_ON if refine else REFINE_OFF]
+    parts = [BASE_INSTRUCTIONS, rubric_section(rubric), REFINE_ON if refine else REFINE_OFF]
     if local:
         parts.append(LOCAL_TOOLS)
         if skills:

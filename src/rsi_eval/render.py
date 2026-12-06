@@ -54,7 +54,18 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
         for run in ev.runs:
             lines += [f"### {run.summary_file} ({run.verdict.replace('_', ' ')})", ""]
             for s in run.scores:
-                lines.append(f"- **{s.criterion}: {s.score}/5.** {s.rationale}")
+                band = f" ({ctx.rubric.band_for(s.score)})" if ctx.rubric else ""
+                lines.append(f"- **{s.criterion}: {s.score}/5{band}.** {s.rationale}")
+                if s.reasoning:
+                    lines.append("  <details><summary>Reasoning</summary>")
+                    lines.append("")
+                    lines += [f"  {i}. {step}" for i, step in enumerate(s.reasoning, 1)]
+                    lines.append("")
+                    lines.append("  Scores considered:")
+                    for c in s.candidates:
+                        mark = " ✔" if c.score == s.score else ""
+                        lines.append(f"  - **{c.score}{mark}**: For: {c.case_for} Against: {c.case_against}")
+                    lines.append("  </details>")
             if run.issues:
                 lines += ["", "Issues:"]
                 for i in run.issues:
