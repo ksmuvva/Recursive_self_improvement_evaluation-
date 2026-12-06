@@ -5,6 +5,7 @@ description = "Recursive self-improvement evaluation agent for summaries, built 
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "dspy>=3.5.0",
     "openai-agents>=0.26.2",
     "pydantic>=2.7",
     "pypdf>=5.0",

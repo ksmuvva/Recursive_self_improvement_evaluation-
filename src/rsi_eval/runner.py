@@ -13,6 +13,7 @@ from agents import Runner
 from agents.run import RunConfig
 
 from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve_mode
+from .citations import load_citation_config
 from .inventory import Inventory, build_inventory
 from .render import render_markdown
 from .render_html import render_html
@@ -55,6 +56,22 @@ def build_manifest(inv: Inventory, settings: RunSettings, with_memory: bool):
     return Manifest(entries=entries)
 
 
+def _set_up_citations(context: EvalContext, options: AgentOptions) -> None:
+    """Load the citation format, and the judging model if the citation_precision tool is in use."""
+    from .discovery import load_tools
+
+    context.citation_config = load_citation_config(options.citations_path)
+    names = {t.name for t in load_tools(options.tools_dir)} | {t.name for t in options.extra_tools}
+    context.citations_required = context.citation_config is not None and "citation_precision" in names
+    if context.citations_required and context.citation_judge is None:
+        from agents.models import get_default_model
+
+        from .citation_judge import DSPyCitationJudge
+
+        model = options.citation_model or (options.model if isinstance(options.model, str) else None)
+        context.citation_judge = DSPyCitationJudge(model or get_default_model(), options.citation_reasoning)
+
+
 def unreadable_message(not_evaluated: dict[str, tuple[str, list[str]]]) -> str:
     lines = [("Stopped before scoring: these source files look unreadable, so their summaries "
               "would be judged against the wrong text.")]
@@ -94,6 +111,7 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
         scorer_model=options.model,
         not_evaluated=not_evaluated,
     )
+    _set_up_citations(context, options)
     if resolve_mode(options.mode) == "local":
         report = await _run_local(inv, settings, options, context)
     else:
@@ -178,6 +196,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
         "unreliable_runs": [{"source_file": s, "summary_file": r} for s, r in sorted(unreliable)],
         "not_evaluated": [{"source_file": s, "reason": why, "summaries": sums}
                           for s, (why, sums) in ctx.not_evaluated.items()],
+        "citation_precision": [r.model_dump() for r in ctx.citation_results.values()],
         "self_check": {
             "attempts": ctx.attempts,
             "problems_per_attempt": ctx.history,
@@ -192,7 +211,8 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
     html_path = out / f"evaluation_{stamp}.html"
     html_path.write_text(
         render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved,
-                    not_evaluated=ctx.not_evaluated), encoding="utf-8")
+                    not_evaluated=ctx.not_evaluated, citations=list(ctx.citation_results.values())),
+        encoding="utf-8")
 
     # Keep every run's lessons and self-check history: the raw material for
     # phase two (tuning the evaluator against labelled examples). Lessons from a

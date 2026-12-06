@@ -38,6 +38,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--no-memory", action="store_true", help="Do not read or update memory")
     p.add_argument("--max-turns", type=int, default=60)
     p.add_argument("--max-self-check-rounds", type=int, default=5)
+    p.add_argument("--citations", type=Path, default=Path("rubric") / "citations.json",
+                   help="Citation format for the citation_precision tool")
+    p.add_argument("--citation-model", default=None, help="Model that judges citations (default: --model)")
+    p.add_argument("--citation-reasoning", default="high", choices=["low", "medium", "high"],
+                   help="Reasoning effort for the citation judge")
     return p
 
 
@@ -77,6 +82,9 @@ def main(argv: list[str] | None = None) -> None:
                 memory=not args.no_memory,
                 mode=args.mode,
                 rubric_path=args.rubric,
+                citations_path=args.citations,
+                citation_model=args.citation_model,
+                citation_reasoning=args.citation_reasoning,
             ),
         )
     )

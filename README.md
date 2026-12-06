@@ -196,6 +196,41 @@ decides to; they are not fixed steps.
 `score_summary` uses the same model as the agent (`--model`), and reads the
 skills from `--skills`.
 
+## Tool two: citation precision
+
+`citation_precision` (`tools/citation_precision.py`) checks whether each
+citation in a summary, such as `[AIR Question 36-40]` or `[AIR Claimant ID]`,
+points to the parts of the source that actually say the sentence it is attached
+to. The work is split:
+
+1. **Code** finds each citation and the sentence it ends, expands it
+   (`Question 36-40` becomes Q36 to Q40), fetches those parts of the source by
+   their headings, flags any the source does not have, and finds the uncited
+   parts whose rarer words best match the sentence.
+2. **A model** judges each cited sentence: which cited parts support it, which do
+   not, and which uncited parts should have been cited. The verdict is
+   *accurate*, *partly accurate* (too wide or too narrow), *inaccurate* (points
+   to the wrong place) or *unsupported*. This is a DSPy program
+   (`src/rsi_eval/citation_judge.py`): a typed `Signature` run with
+   `ChainOfThought`, at **high reasoning effort** by default.
+3. **Code** counts the results per summary:
+   - **citation precision**: cited parts that support their sentence, out of all cited parts;
+   - **claim accuracy**: cited sentences whose citation is fully accurate.
+
+The results, with an observation for every citation that is not accurate, are
+in their own section of the JSON, Markdown and HTML reports. Citation precision
+is reported next to the SME metrics, not as one of them. The self-check asks
+the agent to run the tool on every summary that has citations.
+
+The citation format lives in `rubric/citations.json`, so another style (for
+example `(p. 12)`) only needs a new config, not new code. Options:
+`--citations <file>`, `--citation-model <name>` (default: `--model`) and
+`--citation-reasoning low|medium|high` (default `high`).
+
+The judge's prompt is not optimised automatically. A DSPy optimiser needs
+examples where a person has marked whether each citation is right. With about
+20 to 30 such examples the same program can be optimised.
+
 ## HTML report
 
 Every run writes `output/evaluation_<time>.html`: one self-contained page (no
@@ -264,12 +299,16 @@ src/rsi_eval/
   discovery.py     loads tools/ and skills/
   cases.py         tool one's exact measurements: pairing checks, sentence alignment, run diffs
   scorer.py        tool one's model scoring: one call per metric, following its skill, checked by code
+  citations.py     tool two's exact parts: find, expand and fetch citations, count precision
+  citation_judge.py tool two's model part: the DSPy citation check
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
   render_html.py   HTML report
   cli.py           rsi-eval command
-rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule
-tools/             evaluation_cases.py (tool one), html_report.py; add your own tools here
+rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule;
+                   citations.json: the citation format tool two reads
+tools/             evaluation_cases.py (tool one), citation_precision.py (tool two),
+                   html_report.py; add your own tools here
 skills/            one skill per SME metric
 examples/sample/   two sources, three summaries (Run2 of the solar report has errors)
 tests/             offline tests, including a full agent run with a scripted model
