@@ -100,6 +100,24 @@ def split_sentences(text: str) -> list[str]:
     return out
 
 
+_FIELD = re.compile(r"^[A-Z][\w'()/ -]{0,40}:\s*(?P<value>\S.*)$")
+MAX_FIELD_WORDS = 6
+
+
+def is_metadata_field(unit: str) -> bool:
+    """A short "Label: value" record such as "Interview id: Synth2026" or "Age: 28".
+
+    Ids, names, dates and file names are record-keeping, not statements about what
+    the source says, so they need no consistency finding of their own. A field that
+    holds a sentence ("Summary: The Applicant said ...") or a citation is a claim.
+    """
+    m = _FIELD.match(unit.strip())
+    if not m:
+        return False
+    value = m.group("value")
+    return len(value.split()) <= MAX_FIELD_WORDS and "[" not in value and not re.search(r"[.!?]\s+\S", value)
+
+
 def coverage(part: set[str], whole: set[str]) -> float:
     """Share of ``part``'s content words that also occur in ``whole``."""
     return len(part & whole) / len(part) if part else 0.0
@@ -151,8 +169,10 @@ def find_cases(inv: Inventory) -> CaseList:
 
     for src in inv.sources:
         case = Case(source_file=src.rel, source_words=src_words[src.rel], readable=not src.error)
-        if src.error:
-            case.warnings.append(f"Source could not be read ({src.error}); it cannot be evaluated.")
+        if src.rel in inv.unreadable_sources:
+            case.readable = False
+            case.warnings.append(f"SOURCE LOOKS UNREADABLE: {inv.unreadable_sources[src.rel]}. "
+                                 "Do not score its summaries; say so in your report.")
         for rel in inv.suggested_pairs.get(src.rel, []):
             summ = by_rel[rel]
             toks = content_tokens(summ.text or "")

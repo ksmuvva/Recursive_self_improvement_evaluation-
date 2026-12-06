@@ -1,0 +1,52 @@
+{
+  "correlationId": "00000000-1111-2222-3333-444444444444",
+  "interviewId": "Synth20260101000000",
+  "timestamp": "2026-01-01T10:00:00Z",
+  "source": "summaryBuilderTranscriptValidationService",
+  "pastInterviews": [],
+  "acsInterviewData": {
+    "claimant_details": {
+      "fullname": "Sam Example",
+      "uan": "0000-1111-2222-3333",
+      "dob": "1990-01-01",
+      "country_of_nationality": "Exampleland"
+    },
+    "interview_details": {
+      "interview_date": "2026-01-01",
+      "interpreter_needed": "true",
+      "language": "HAUSA"
+    },
+    "interview_questions": [
+      {
+        "number": 36,
+        "question": "Who do you fear in your country?",
+        "answer": "I fear Adamu and the men in his group."
+      },
+      {
+        "number": 37,
+        "question": "Why do you fear Adamu?",
+        "answer": "He belongs to a violent group and they kill people who do not follow them."
+      },
+      {
+        "number": 41,
+        "question": "What happened to your family land?",
+        "answer": "Adamu and his group came to our farmland and told my father to give it to them."
+      },
+      {
+        "number": 43,
+        "question": "What happened when your father refused?",
+        "answer": "They killed my father the next day after he went to the police."
+      },
+      {
+        "number": 50,
+        "question": "What happened after your father died?",
+        "answer": "About a month later they came to our house and held me, but I escaped through the back."
+      },
+      {
+        "number": 53,
+        "question": "Where did you go after you escaped?",
+        "answer": "I stayed in another town for three months, then my mother said they were looking for me there."
+      }
+    ]
+  }
+}

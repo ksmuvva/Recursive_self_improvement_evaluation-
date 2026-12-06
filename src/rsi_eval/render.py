@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .report import EvaluationReport
+from .report import EvaluationReport, unreliable_runs
 from .self_check import EvalContext
 
 
@@ -10,8 +10,22 @@ def _cell(text: str | None) -> str:
     return (text or "").replace("|", "\\|").replace("\n", " ")
 
 
+def _verdict(verdict: str, unreliable: bool) -> str:
+    return f"{verdict} (unreliable)" if unreliable else verdict
+
+
 def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
     lines = ["# Summary evaluation report", ""]
+    unreliable = unreliable_runs(report, ctx.unresolved)
+    if unreliable:
+        lines += [(f"> **Incomplete evaluation.** The report never passed the self-check, so "
+                   f"{len(unreliable)} verdict(s) marked *unreliable* rest on evidence that failed the "
+                   "checks. See the unresolved problems at the end."), ""]
+    if ctx.not_evaluated:
+        lines += ["> **Not evaluated: the source looks unreadable.**"]
+        lines += [f"> - {src}: {why}. Summaries not scored: {', '.join(sums) or 'none'}."
+                  for src, (why, sums) in ctx.not_evaluated.items()]
+        lines.append("")
 
     # Overview table: one row per run.
     criteria: list[str] = []
@@ -29,7 +43,8 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
             scores = " | ".join(str(by_name.get(c, "")) for c in criteria)
             lines.append(
                 f"| {_cell(ev.source_file)} | {_cell(run.summary_file)} | {run.run or ''} | "
-                f"{scores} | {run.verdict} | {len(run.issues)} |"
+                f"{scores} | {_verdict(run.verdict, (ev.source_file, run.summary_file) in unreliable)} | "
+                f"{len(run.issues)} |"
             )
     lines.append("")
 
@@ -52,7 +67,8 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
                     lines += ["", f"*{title}:*"] + [f"- {i}" for i in items]
             lines.append("")
         for run in ev.runs:
-            lines += [f"### {run.summary_file} ({run.verdict.replace('_', ' ')})", ""]
+            flag = (ev.source_file, run.summary_file) in unreliable
+            lines += [f"### {run.summary_file} ({_verdict(run.verdict, flag).replace('_', ' ')})", ""]
             for s in run.scores:
                 band = f" ({ctx.rubric.band_for(s.score)})" if ctx.rubric else ""
                 lines.append(f"- **{s.criterion}: {s.score}/5{band}.** {s.rationale}")

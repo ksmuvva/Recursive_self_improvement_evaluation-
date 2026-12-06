@@ -103,6 +103,8 @@ Every sentence of the summary must be covered by at least one claim finding: the
 - Attribution: saying A said something that B said is contradicted.
 - One sentence often holds several claims; split it and classify each.
 - When the source is internally inconsistent, a summary that follows either version is supported; note it.
+- Metadata fields (ids, names, dates, file names, such as 'Interview id: ...' or 'Source pdf: ...') are record-keeping, not claims about what the source says. Check one only when the source holds the same field, and record a finding only if it is contradicted there; a field the source does not hold is neither supported nor unsupported.
+- A citation such as '[AIR Question 36-40]' says where in the source a claim comes from: check the claim against the cited part first. It belongs to the sentence it follows.
 
 ## How to score: chain of thought
 

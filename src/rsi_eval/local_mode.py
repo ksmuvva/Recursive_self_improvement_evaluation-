@@ -149,6 +149,10 @@ def recent_lessons(state_dir: Path, limit: int = LESSONS_SHOWN) -> list[str]:
             entry = json.loads(line)
         except json.JSONDecodeError:
             continue
+        # Skip untrusted runs: unreadable input, or a report that never passed the
+        # self-check. Entries written before "trusted" existed are judged by "unresolved".
+        if not entry.get("trusted", not entry.get("unresolved")):
+            continue
         for lesson in entry.get("lessons", []):
             if lesson not in seen:
                 seen.append(lesson)

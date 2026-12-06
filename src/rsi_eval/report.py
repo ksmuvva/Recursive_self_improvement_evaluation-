@@ -113,3 +113,19 @@ class EvaluationReport(BaseModel):
     lessons: list[str] = Field(
         description="Short, reusable lessons for future evaluations (mistakes caught, patterns seen)."
     )
+
+
+def unreliable_runs(report: EvaluationReport, unresolved: list[str]) -> set[tuple[str, str]]:
+    """(source, summary) pairs whose scores rest on a submission that never passed the self-check.
+
+    A problem names its run as "<source> / <summary>: ...". A problem that names no
+    run (a missing summary, an empty self-critique) makes every run unreliable.
+    """
+    runs = {(ev.source_file, run.summary_file) for ev in report.evaluations for run in ev.runs}
+    bad: set[tuple[str, str]] = set()
+    for problem in unresolved:
+        hit = {r for r in runs if problem.startswith(f"{r[0]} / {r[1]}:")}
+        if not hit:
+            return runs
+        bad |= hit
+    return bad

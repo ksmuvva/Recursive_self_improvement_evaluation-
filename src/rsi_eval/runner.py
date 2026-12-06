@@ -16,7 +16,7 @@ from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve
 from .inventory import Inventory, build_inventory
 from .render import render_markdown
 from .render_html import render_html
-from .report import EvaluationReport
+from .report import EvaluationReport, unreliable_runs
 from .rubric import load_rubric
 from .self_check import EvalContext
 from .workspace import EMPTY_DIRS, MEMORIES_DIR, workspace_files, write_workspace
@@ -55,6 +55,15 @@ def build_manifest(inv: Inventory, settings: RunSettings, with_memory: bool):
     return Manifest(entries=entries)
 
 
+def unreadable_message(not_evaluated: dict[str, tuple[str, list[str]]]) -> str:
+    lines = [("Stopped before scoring: these source files look unreadable, so their summaries "
+              "would be judged against the wrong text.")]
+    for src, (why, summaries) in not_evaluated.items():
+        lines.append(f"- {src}: {why}. Summaries not scored: {', '.join(summaries) or 'none'}.")
+    lines.append("Check the files (or how this format is read) and run again.")
+    return "\n".join(lines)
+
+
 def _kickoff_message(inv: Inventory) -> str:
     n_src, n_sum = len(inv.sources), len(inv.summaries)
     return (
@@ -69,6 +78,11 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
         raise SystemExit(f"No supported source files found in {settings.source_dir}")
     if not inv.summaries:
         raise SystemExit(f"No supported summary files found in {settings.summary_dir}")
+    not_evaluated = {src: (why, inv.suggested_pairs.get(src, [])) for src, why in inv.unreadable_sources.items()}
+    if not_evaluated:
+        inv = inv.excluding(set(not_evaluated))
+        if not inv.sources or not inv.summaries:
+            raise SystemExit(unreadable_message(not_evaluated))
 
     options = replace(options, state_dir=settings.state_dir)
     context = EvalContext(
@@ -78,6 +92,7 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
         refine=options.refine,
         skills_dir=options.skills_dir,
         scorer_model=options.model,
+        not_evaluated=not_evaluated,
     )
     if resolve_mode(options.mode) == "local":
         report = await _run_local(inv, settings, options, context)
@@ -131,7 +146,8 @@ async def _run_sandbox(
                     workflow_name="RSIEvaluator",
                 ),
             )
-        _collect(workspace, settings, keep_memory=options.memory)
+        # Memory from a run whose report never passed the self-check is not kept.
+        _collect(workspace, settings, keep_memory=options.memory and context.trusted)
     finally:
         await client.delete(sandbox)
     return result.final_output
@@ -153,8 +169,15 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
     out = settings.output_dir
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    unreliable = unreliable_runs(report, ctx.unresolved)
     payload = {
         "generated_at": stamp,
+        # complete: every check passed. incomplete: some verdicts rest on a report
+        # that never passed the self-check, or some sources could not be read.
+        "status": "complete" if ctx.trusted else "incomplete",
+        "unreliable_runs": [{"source_file": s, "summary_file": r} for s, r in sorted(unreliable)],
+        "not_evaluated": [{"source_file": s, "reason": why, "summaries": sums}
+                          for s, (why, sums) in ctx.not_evaluated.items()],
         "self_check": {
             "attempts": ctx.attempts,
             "problems_per_attempt": ctx.history,
@@ -168,13 +191,16 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
     md_path.write_text(render_markdown(report, ctx), encoding="utf-8")
     html_path = out / f"evaluation_{stamp}.html"
     html_path.write_text(
-        render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved), encoding="utf-8")
+        render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved,
+                    not_evaluated=ctx.not_evaluated), encoding="utf-8")
 
     # Keep every run's lessons and self-check history: the raw material for
-    # phase two (tuning the evaluator against labelled examples).
+    # phase two (tuning the evaluator against labelled examples). Lessons from a
+    # run that is not trusted (unreadable input, or a report that never passed the
+    # self-check) are kept for the record but never shown to later runs.
     settings.state_dir.mkdir(parents=True, exist_ok=True)
     with (settings.state_dir / "lessons.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"at": stamp, "lessons": report.lessons,
+        fh.write(json.dumps({"at": stamp, "lessons": report.lessons, "trusted": ctx.trusted,
                              "self_check_attempts": ctx.attempts,
                              "unresolved": ctx.unresolved}) + "\n")
 
