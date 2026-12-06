@@ -10,11 +10,12 @@ def test_empty_folders_give_nothing(tmp_path):
     assert load_tools(tmp_path / "missing") == []
 
 
-def test_repo_tools_start_empty_and_skills_are_the_sme_metrics():
+def test_repo_tools_and_skills():
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
-    assert load_tools(root / "tools") == []
+    assert [t.name for t in load_tools(root / "tools")] == [
+        "find_evaluation_cases", "score_summary", "open_evaluation_case", "allowed_score_range"]
     assert list_skills(root / "skills") == ["coherence", "consistency", "fluency", "relevance"]
 
 

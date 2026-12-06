@@ -181,9 +181,24 @@ source, and for sources with several runs, pairwise comparisons (`equivalent`,
 one run, contradictions and which run is better) plus the trend across runs.
 The schema is in `src/rsi_eval/report.py`.
 
+## Tool one: find, open and score the cases
+
+`tools/evaluation_cases.py` gives the agent four tools. It calls them when it
+decides to; they are not fixed steps.
+
+| Tool | What it does | Computed by |
+| --- | --- | --- |
+| `find_evaluation_cases` | Every source with its summaries in run order (Run1, Run2, ...), checked by file name and by content. Flags unreadable or empty files, repeated or skipped run numbers, a summary whose content fits another source better, and unmatched summaries with the source they most likely belong to. | code |
+| `score_summary` | Scores one summary on every rubric metric. For each metric a model follows that metric's skill and returns findings with quotes, reasoning, candidate scores, the score and a rationale. Code then checks it against the rubric (quotes exist, labels valid, score inside the range its findings allow) and gives the model one chance to fix any problem. Metrics are scored concurrently. | model, checked by code |
+| `open_evaluation_case` | A source and its runs sentence by sentence: which source sentences each summary sentence resembles, numbers not found in the source, sentences with little support, and for several runs which sentences they share, which are only in one run, and numbers that differ. | code |
+| `allowed_score_range` | The score range a set of findings allows under the rubric, with any problems in the findings. | code |
+
+`score_summary` uses the same model as the agent (`--model`), and reads the
+skills from `--skills`.
+
 ## Adding tools
 
-`tools/` starts empty. Put a Python file in it and every Agents SDK tool defined
+Put a Python file in `tools/` and every Agents SDK tool defined
 in that file is given to the agent automatically; no other code changes:
 
 ```python
@@ -236,11 +251,13 @@ src/rsi_eval/
   documents.py     file-to-text extractors
   inventory.py     scans the folders and suggests summary/source pairs
   discovery.py     loads tools/ and skills/
+  cases.py         tool one's exact measurements: pairing checks, sentence alignment, run diffs
+  scorer.py        tool one's model scoring: one call per metric, following its skill, checked by code
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
   cli.py           rsi-eval command
 rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule
-tools/             your tools (empty)
+tools/             evaluation_cases.py (tool one); add your own tools here
 skills/            one skill per SME metric
 examples/sample/   two sources, three summaries (Run2 of the solar report has errors)
 tests/             offline tests, including a full agent run with a scripted model

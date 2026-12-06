@@ -74,6 +74,8 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
         rubric=load_rubric(options.rubric_path),
         max_rounds=settings.max_self_check_rounds,
         refine=options.refine,
+        skills_dir=options.skills_dir,
+        scorer_model=options.model,
     )
     if resolve_mode(options.mode) == "local":
         report = await _run_local(inv, settings, options, context)

@@ -137,3 +137,31 @@ async def test_local_mode_tools_work_on_the_workspace(sample_dirs, tmp_path, mon
     assert "Step 1: split claims." in transcript  # load_skill
     assert "only write under output/" in transcript  # inputs are read-only
     assert sources.joinpath("solar_report.md").read_text().startswith("# Community Solar Pilot")
+
+
+@pytest.mark.parametrize("mode", ["sandbox", "local"])
+async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
+    """The repo's tool one is loaded from tools/ and works inside the real agent loop."""
+    from pathlib import Path
+
+    findings = [f.model_dump() for f in good_report().evaluations[0].runs[1].scores[3].findings]
+    model = ScriptedModel([
+        ("find_evaluation_cases", {}),
+        ("open_evaluation_case", {"source_file": "solar_report.md", "summary_files": None}),
+        ("allowed_score_range", {"criterion": "consistency", "source_file": "solar_report.md",
+                                 "summary_file": "solar_report_Run2_summary.txt", "findings": findings}),
+        submit(good_report()),
+    ])
+    use_model(monkeypatch, model)
+    sources, summaries = sample_dirs
+    outcome = await run_evaluation(
+        RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
+                    state_dir=tmp_path / "state"),
+        AgentOptions(tools_dir=Path(__file__).resolve().parents[1] / "tools",
+                     skills_dir=tmp_path / "no_skills", memory=False, mode=mode),
+    )
+    assert outcome.attempts == 1
+    transcript = json.dumps(model.seen_inputs[-1], default=str)
+    assert "2 runs: compare them" in transcript
+    assert "A1: The Riverside solar pilot linked 120 households" in transcript
+    assert "Allowed score for consistency: 1 to 2." in transcript
