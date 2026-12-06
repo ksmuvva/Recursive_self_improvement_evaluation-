@@ -2,6 +2,7 @@
 
 from rsi_eval.report import (
     CriterionScore,
+    ScoreCandidate,
     EvaluationReport,
     Issue,
     PairwiseComparison,
@@ -10,9 +11,25 @@ from rsi_eval.report import (
 )
 
 
-def _scores(f: int) -> list[CriterionScore]:
-    return [CriterionScore(criterion="faithfulness", score=f, rationale="r"),
-            CriterionScore(criterion="coverage", score=4, rationale="r")]
+METRICS = ("coherence", "fluency", "relevance", "consistency")
+
+
+def score(criterion: str, value: int) -> CriterionScore:
+    other = value - 1 if value > 1 else value + 1
+    return CriterionScore(
+        criterion=criterion,
+        score=value,
+        reasoning=[f"Worked through the {criterion} steps.", "Collected the evidence."],
+        candidates=[
+            ScoreCandidate(score=value, case_for="Matches the anchor.", case_against="Small doubt."),
+            ScoreCandidate(score=other, case_for="Possible.", case_against="Anchor does not fit."),
+        ],
+        rationale=f"{value} fits the anchor best.",
+    )
+
+
+def _scores(consistency: int) -> list[CriterionScore]:
+    return [score(m, consistency if m == "consistency" else 4) for m in METRICS]
 
 
 def good_report() -> EvaluationReport:

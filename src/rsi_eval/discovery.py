@@ -100,10 +100,29 @@ def skill_index(skills_dir: Path) -> list[tuple[str, str]]:
 
 
 def skills_capability(skills_dir: Path) -> Skills | None:
-    """Return a lazily-loading Skills capability, or None when there are no skills yet."""
-    if not list_skills(skills_dir):
-        return None
-    from agents.sandbox.capabilities import LocalDirLazySkillSource, Skills
-    from agents.sandbox.entries import LocalDir
+    """Return the SDK Skills capability for the skills folder, or None when it is empty.
 
-    return Skills(lazy_from=LocalDirLazySkillSource(source=LocalDir(src=skills_dir.resolve())))
+    Skills are passed in as content rather than as a mounted folder, so the skills
+    folder can live anywhere (the SDK only mounts local folders under the working
+    folder).
+    """
+    from agents.sandbox.capabilities import Skill, Skills
+    from agents.sandbox.entries import File
+
+    skills = []
+    for name, description in skill_index(skills_dir):
+        folder = skills_dir / name
+        references = {
+            p.relative_to(folder).as_posix(): File(content=p.read_bytes())
+            for p in sorted(folder.rglob("*"))
+            if p.is_file() and p.name != "SKILL.md"
+        }
+        skills.append(
+            Skill(
+                name=name,
+                description=description or name,
+                content=(folder / "SKILL.md").read_text(encoding="utf-8"),
+                references=references,
+            )
+        )
+    return Skills(skills=skills) if skills else None

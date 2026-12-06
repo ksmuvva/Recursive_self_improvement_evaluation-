@@ -19,7 +19,8 @@ from pathlib import Path
 from agents import FunctionToolResult, RunContextWrapper, ToolsToFinalOutputResult, function_tool
 
 from .inventory import Inventory
-from .report import EvaluationReport
+from .report import CriterionScore, EvaluationReport
+from .rubric import Rubric
 
 SUBMIT_TOOL_NAME = "submit_evaluation"
 
@@ -29,6 +30,7 @@ class EvalContext:
     """Per-run state shared with the agent's core tool."""
 
     inventory: Inventory
+    rubric: Rubric | None = None
     max_rounds: int = 3
     refine: bool = False
     workspace_root: Path | None = None  # set once the sandbox exists
@@ -102,6 +104,9 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
             for s in run.scores:
                 if not 1 <= s.score <= 5:
                     problems.append(f"{where}: score for '{s.criterion}' is {s.score}; use 1 to 5.")
+                problems.extend(_reasoning_problems(where, s))
+            if ctx.rubric is not None:
+                problems.extend(_rubric_problems(where, run.scores, run.verdict, ctx.rubric))
             for i, issue in enumerate(run.issues, 1):
                 if issue.summary_quote and not _quote_found(issue.summary_quote, summary_text):
                     problems.append(
@@ -144,6 +149,64 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
 
     if not report.self_critique.strip():
         problems.append("self_critique is empty: say what you checked and corrected.")
+    return problems
+
+
+MIN_REASONING_STEPS = 2
+MIN_CANDIDATES = 2
+
+
+def _reasoning_problems(where: str, s: CriterionScore) -> list[str]:
+    """Check the chain of thought and the tree of thought behind one score."""
+    problems = []
+    label = f"{where}: '{s.criterion}'"
+    steps = [step for step in s.reasoning if step.strip()]
+    if len(steps) < MIN_REASONING_STEPS:
+        problems.append(
+            f"{label} has {len(steps)} reasoning step(s); work through the metric's steps "
+            f"(at least {MIN_REASONING_STEPS}) before scoring."
+        )
+    distinct = {c.score for c in s.candidates}
+    if len(distinct) < MIN_CANDIDATES:
+        problems.append(
+            f"{label} considered {len(distinct)} distinct candidate score(s); weigh at least "
+            f"{MIN_CANDIDATES} before deciding."
+        )
+    if s.candidates and s.score not in distinct:
+        problems.append(f"{label}: the chosen score {s.score} is not one of the candidates.")
+    for c in s.candidates:
+        if not 1 <= c.score <= 5:
+            problems.append(f"{label}: candidate score {c.score} is outside 1 to 5.")
+        if not c.case_for.strip() or not c.case_against.strip():
+            problems.append(f"{label}: candidate {c.score} needs both a case for and a case against.")
+    if not s.rationale.strip():
+        problems.append(f"{label}: rationale is empty; say why the chosen score won.")
+    return problems
+
+
+def _rubric_problems(where: str, scores: list[CriterionScore], verdict: str, rubric: Rubric) -> list[str]:
+    """Every rubric metric scored exactly once, and the verdict follows the rubric's rule."""
+    problems = []
+    expected = rubric.metric_names
+    given = [s.criterion.strip().lower() for s in scores]
+    missing = [m for m in expected if m not in given]
+    extra = sorted({g for g in given if g not in expected})
+    repeated = sorted({g for g in given if given.count(g) > 1})
+    if missing:
+        problems.append(f"{where}: missing rubric metric(s): {', '.join(missing)}.")
+    if extra:
+        problems.append(
+            f"{where}: metric(s) not in the rubric: {', '.join(extra)}. Score exactly: {', '.join(expected)}."
+        )
+    if repeated:
+        problems.append(f"{where}: metric(s) scored more than once: {', '.join(repeated)}.")
+    if not missing and not repeated:
+        expected_verdict = rubric.verdict_for({s.criterion.strip().lower(): s.score for s in scores})
+        if verdict != expected_verdict:
+            problems.append(
+                f"{where}: verdict is '{verdict}' but the rubric gives '{expected_verdict}' "
+                f"({rubric.verdict_rule.description})"
+            )
     return problems
 
 

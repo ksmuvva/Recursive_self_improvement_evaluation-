@@ -86,12 +86,15 @@ async def test_agent_revises_until_self_check_passes(mode, sample_dirs, tmp_path
     assert "submit_evaluation" in model.seen_tools
     assert len(model.seen_tools) > 1
     assert "RSIEvaluator" in model.instructions
+    assert "Scoring rubric: SME summary evaluation metrics" in model.instructions
 
     # Reports were written, and lessons were kept for next time.
     saved = json.loads(outcome.report_json.read_text())
     assert saved["self_check"]["attempts"] == 2
     assert len(saved["self_check"]["problems_per_attempt"][0]) == 1
-    assert "solar_report_Run2_summary.txt" in outcome.report_md.read_text()
+    md = outcome.report_md.read_text()
+    assert "solar_report_Run2_summary.txt" in md
+    assert "consistency: 2/5 (Poor)" in md and "Scores considered" in md
     lessons = (tmp_path / "state" / "lessons.jsonl").read_text().splitlines()
     assert json.loads(lessons[0])["lessons"] == ["Check numeric claims against the source first."]
 

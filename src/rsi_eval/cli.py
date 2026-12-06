@@ -9,6 +9,7 @@ from pathlib import Path
 from .agent import AgentOptions, resolve_mode
 from .discovery import list_skills, load_tools
 from .documents import supported_extensions
+from .rubric import DEFAULT_RUBRIC, load_rubric
 from .runner import RunSettings, run_evaluation
 
 
@@ -23,6 +24,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--state", type=Path, default=Path(".rsi_state"), help="The agent's memory between runs")
     p.add_argument("--tools", type=Path, default=Path("tools"), help="Folder of tool files")
     p.add_argument("--skills", type=Path, default=Path("skills"), help="Folder of skills (SKILL.md)")
+    p.add_argument(
+        "--rubric", type=Path, default=DEFAULT_RUBRIC,
+        help="Scoring rubric JSON (default: rubric/sme_metrics.json, the SME metrics)",
+    )
     p.add_argument("--model", default=None, help="Model name (default: the Agents SDK default)")
     p.add_argument("--refine", action="store_true", help="Let the agent write improved summaries")
     p.add_argument(
@@ -46,6 +51,11 @@ def main(argv: list[str] | None = None) -> None:
     skills = list_skills(args.skills)
     print(f"Tools: {', '.join(t.name for t in tools) or '(none yet)'}")
     print(f"Skills: {', '.join(skills) or '(none yet)'}")
+    rubric = load_rubric(args.rubric)
+    if rubric is None:
+        print(f"Rubric: not found at {args.rubric}; using the built-in default metrics")
+    else:
+        print(f"Rubric: {rubric.name} ({', '.join(rubric.metric_names)})")
     print(f"Mode: {resolve_mode(args.mode)}")
     print(f"Readable formats: {', '.join(supported_extensions())}")
 
@@ -66,6 +76,7 @@ def main(argv: list[str] | None = None) -> None:
                 refine=args.refine,
                 memory=not args.no_memory,
                 mode=args.mode,
+                rubric_path=args.rubric,
             ),
         )
     )

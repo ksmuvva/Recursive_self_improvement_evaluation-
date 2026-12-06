@@ -14,10 +14,24 @@ Verdict = Literal["pass", "needs_improvement", "fail"]
 RunRelation = Literal["equivalent", "minor_differences", "materially_different"]
 
 
+class ScoreCandidate(BaseModel):
+    """One branch of the tree of thought: a score that was considered."""
+
+    score: int = Field(description="A candidate score, 1 to 5")
+    case_for: str = Field(description="Evidence and anchor wording that support this score")
+    case_against: str = Field(description="Evidence and anchor wording that argue against it")
+
+
 class CriterionScore(BaseModel):
-    criterion: str = Field(description="e.g. faithfulness, coverage, coherence, conciseness, fluency")
-    score: int = Field(description="1 (very poor) to 5 (excellent)")
-    rationale: str
+    criterion: str = Field(description="Metric name from the rubric, e.g. coherence, fluency, relevance, consistency")
+    score: int = Field(description="1 (very poor) to 5 (very good)")
+    reasoning: list[str] = Field(
+        description="Chain of thought: the metric's assessment steps worked through in order, with evidence."
+    )
+    candidates: list[ScoreCandidate] = Field(
+        description="Tree of thought: at least two candidate scores considered, including the chosen one."
+    )
+    rationale: str = Field(description="Why the chosen score beat the other candidates")
 
 
 class Issue(BaseModel):
