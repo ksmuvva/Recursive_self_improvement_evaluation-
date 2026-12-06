@@ -1,0 +1,79 @@
+"""The evaluation report the agent submits.
+
+Fields have no defaults on purpose: the agent's tool schema is strict, so every
+field is required and "not applicable" is expressed as ``null`` or an empty list.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Verdict = Literal["pass", "needs_improvement", "fail"]
+RunRelation = Literal["equivalent", "minor_differences", "materially_different"]
+
+
+class CriterionScore(BaseModel):
+    criterion: str = Field(description="e.g. faithfulness, coverage, coherence, conciseness, fluency")
+    score: int = Field(description="1 (very poor) to 5 (excellent)")
+    rationale: str
+
+
+class Issue(BaseModel):
+    kind: str = Field(
+        description="e.g. hallucination, contradiction, omission, distortion, redundancy, style"
+    )
+    summary_quote: str | None = Field(
+        description="Exact text copied from the summary, or null for an omission."
+    )
+    source_quote: str | None = Field(
+        description="Exact text copied from the source that proves the issue, or null if none applies."
+    )
+    explanation: str
+
+
+class RunEvaluation(BaseModel):
+    summary_file: str = Field(description="Summary file name as listed in inventory.json")
+    run: int | None = Field(description="Run number, e.g. 1 for Run1_summary, or null")
+    scores: list[CriterionScore]
+    verdict: Verdict
+    issues: list[Issue]
+
+
+class PairwiseComparison(BaseModel):
+    run_a: str = Field(description="Summary file name")
+    run_b: str = Field(description="Summary file name")
+    relation: RunRelation
+    shared_points: list[str]
+    only_in_a: list[str]
+    only_in_b: list[str]
+    contradictions: list[str]
+    better_run: str | None = Field(description="Summary file that is better overall, or null if tied")
+    explanation: str
+
+
+class SourceEvaluation(BaseModel):
+    source_file: str = Field(description="Source file name as listed in inventory.json")
+    runs: list[RunEvaluation]
+    comparisons: list[PairwiseComparison] = Field(
+        description="Pairwise run comparisons; empty when the source has only one summary."
+    )
+    trend: str | None = Field(
+        description="How quality changes across runs (e.g. Run1 -> Run3), or null for one run."
+    )
+
+
+class EvaluationReport(BaseModel):
+    evaluations: list[SourceEvaluation]
+    unmatched_sources: list[str] = Field(description="Sources with no summary")
+    unmatched_summaries: list[str] = Field(description="Summaries with no source")
+    refined_summaries: list[str] = Field(
+        description="Files written to output/refined/ in this run; empty unless refining is on."
+    )
+    self_critique: str = Field(
+        description="What you checked and corrected in your own evaluation before submitting."
+    )
+    lessons: list[str] = Field(
+        description="Short, reusable lessons for future evaluations (mistakes caught, patterns seen)."
+    )

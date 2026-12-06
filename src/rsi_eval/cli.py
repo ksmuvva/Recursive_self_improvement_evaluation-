@@ -1,0 +1,73 @@
+"""Command line: ``rsi-eval --source <folder> --summaries <folder>``."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+from pathlib import Path
+
+from .agent import AgentOptions
+from .discovery import list_skills, load_tools
+from .documents import supported_extensions
+from .runner import RunSettings, run_evaluation
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="rsi-eval",
+        description="Evaluate summaries against their source documents, and compare runs.",
+    )
+    p.add_argument("--source", required=True, type=Path, help="Folder of source documents")
+    p.add_argument("--summaries", required=True, type=Path, help="Folder of summaries (Run1_summary, ...)")
+    p.add_argument("--output", type=Path, default=Path("output"), help="Where reports are written")
+    p.add_argument("--state", type=Path, default=Path(".rsi_state"), help="The agent's memory between runs")
+    p.add_argument("--tools", type=Path, default=Path("tools"), help="Folder of tool files")
+    p.add_argument("--skills", type=Path, default=Path("skills"), help="Folder of skills (SKILL.md)")
+    p.add_argument("--model", default=None, help="Model name (default: the Agents SDK default)")
+    p.add_argument("--refine", action="store_true", help="Let the agent write improved summaries")
+    p.add_argument("--no-memory", action="store_true", help="Do not read or update memory")
+    p.add_argument("--max-turns", type=int, default=60)
+    p.add_argument("--max-self-check-rounds", type=int, default=3)
+    return p
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parser().parse_args(argv)
+    for folder in (args.source, args.summaries):
+        if not folder.is_dir():
+            raise SystemExit(f"Not a folder: {folder}")
+
+    tools = load_tools(args.tools)
+    skills = list_skills(args.skills)
+    print(f"Tools: {', '.join(t.name for t in tools) or '(none yet)'}")
+    print(f"Skills: {', '.join(skills) or '(none yet)'}")
+    print(f"Readable formats: {', '.join(supported_extensions())}")
+
+    outcome = asyncio.run(
+        run_evaluation(
+            RunSettings(
+                source_dir=args.source,
+                summary_dir=args.summaries,
+                output_dir=args.output,
+                state_dir=args.state,
+                max_turns=args.max_turns,
+                max_self_check_rounds=args.max_self_check_rounds,
+            ),
+            AgentOptions(
+                tools_dir=args.tools,
+                skills_dir=args.skills,
+                model=args.model,
+                refine=args.refine,
+                memory=not args.no_memory,
+            ),
+        )
+    )
+    print(f"Self-check submissions: {outcome.attempts}")
+    if outcome.unresolved:
+        print(f"Unresolved problems: {len(outcome.unresolved)} (see report)")
+    print(f"Report: {outcome.report_md}")
+    print(f"JSON:   {outcome.report_json}")
+
+
+if __name__ == "__main__":
+    main()
