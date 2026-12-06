@@ -16,6 +16,10 @@
       "interpreter_needed": "true",
       "language": "HAUSA"
     },
+    "attendees_id_checks": {
+      "claimaint_id": "Application registration card (ARC)",
+      "interpreter_changed": "false"
+    },
     "interview_questions": [
       {
         "number": 36,

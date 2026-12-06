@@ -10,6 +10,54 @@ def _cell(text: str | None) -> str:
     return (text or "").replace("|", "\\|").replace("\n", " ")
 
 
+VERDICT_TEXT = {"accurate": "accurate", "partly_accurate": "partly accurate", "inaccurate": "inaccurate",
+                "unsupported": "unsupported", "not_judged": "not judged"}
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.0%}"
+
+
+def citation_markdown(results: list) -> list[str]:
+    """The citation precision section: one figure per summary, then each observation."""
+    if not results:
+        return []
+    lines = ["## Citation precision", "",
+             ("Citation precision = cited source parts that support their sentence / all cited parts. "
+              "Claim accuracy = cited sentences whose citation is fully accurate / all cited sentences."), "",
+             "| Source | Summary | Citations | Citation precision | Claim accuracy | Not accurate |",
+             "|---|---|---|---|---|---|"]
+    for r in results:
+        bad = sum(v for k, v in r.by_verdict.items() if k != "accurate")
+        lines.append(f"| {_cell(r.source_file)} | {_cell(r.summary_file)} | {r.citations} | "
+                     f"{_pct(r.precision)} ({r.supporting_refs}/{r.cited_refs}) | {_pct(r.claim_accuracy)} | {bad} |")
+    lines.append("")
+    for r in results:
+        lines += [f"### Citation observations: {r.summary_file}", ""]
+        obs = r.observations
+        if not obs:
+            lines += ["Every citation points to the parts of the source that say it.", ""]
+        for c in obs:
+            extra = []
+            if c.unsupporting_refs:
+                extra.append("does not support it: " + ", ".join(c.unsupporting_refs))
+            if c.should_cite:
+                extra.append("should also cite: " + ", ".join(c.should_cite))
+            lines.append(f"- **{c.id}, {VERDICT_TEXT.get(c.verdict, c.verdict)}** {' '.join(c.citations)}: "
+                         f"\"{_cell(c.sentence)}\"")
+            if c.observation:
+                lines.append(f"  - {_cell(c.observation)}")
+            if extra:
+                lines.append(f"  - {'; '.join(extra)}")
+        if r.uncited_sentences:
+            lines += ["", f"Sentences with no citation ({len(r.uncited_sentences)}):"]
+            lines += [f"- \"{_cell(s)}\"" for s in r.uncited_sentences]
+        if r.errors:
+            lines += ["", "Errors:"] + [f"- {_cell(e)}" for e in r.errors]
+        lines.append("")
+    return lines
+
+
 def _verdict(verdict: str, unreliable: bool) -> str:
     return f"{verdict} (unreliable)" if unreliable else verdict
 
@@ -99,6 +147,8 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
                     if i.source_quote:
                         lines.append(f"  - Source: \"{i.source_quote}\"")
             lines.append("")
+
+    lines += citation_markdown(list(ctx.citation_results.values()))
 
     if report.unmatched_sources or report.unmatched_summaries:
         lines += ["## Unmatched files", ""]

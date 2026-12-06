@@ -186,6 +186,60 @@ def _run_section(run: RunEvaluation, metrics: list[str], rubric: Rubric | None, 
     return "".join(out)
 
 
+CITATION_VERDICT = {"accurate": ("Accurate", "good"), "partly_accurate": ("Partly accurate", "fair"),
+                    "inaccurate": ("Inaccurate", "poor"), "unsupported": ("Unsupported", "poor"),
+                    "not_judged": ("Not judged", "")}
+
+
+def _pct_cell(x: float | None, detail: str = "") -> str:
+    if x is None:
+        return '<td class="score muted">n/a</td>'
+    cls = "good" if x >= 0.9 else "fair" if x >= 0.7 else "poor"
+    return f'<td class="score {cls}">{x:.0%}<div class="muted" style="font-size:12px">{_e(detail)}</div></td>'
+
+
+def _citations_section(results: list) -> str:
+    """Citation precision: a figure per summary, then every citation that is not accurate."""
+    rows = []
+    for r in results:
+        bad = sum(v for k, v in r.by_verdict.items() if k != "accurate")
+        rows.append(f"<tr><td>{_e(r.source_file)}</td><td>{_e(r.summary_file)}</td><td>{r.citations}</td>"
+                    f"{_pct_cell(r.precision, f'{r.supporting_refs} of {r.cited_refs} cited parts')}"
+                    f"{_pct_cell(r.claim_accuracy, f'{r.accurate_claims} of {r.cited_claims} sentences')}"
+                    f"<td>{bad}</td></tr>")
+    out = ["<h2>Citation precision</h2>",
+           ('<p class="muted">Citation precision: cited source parts that support their sentence, out of all '
+            "cited parts. Claim accuracy: cited sentences whose citation is fully accurate.</p>"),
+           ("<table><thead><tr><th>Source</th><th>Summary</th><th>Citations</th><th>Citation precision</th>"
+            f"<th>Claim accuracy</th><th>Not accurate</th></tr></thead><tbody>{''.join(rows)}</tbody></table>")]
+    for r in results:
+        items = []
+        for c in r.observations:
+            label, cls = CITATION_VERDICT.get(c.verdict, (c.verdict, ""))
+            extra = []
+            if c.unsupporting_refs:
+                extra.append(f"does not support it: {', '.join(c.unsupporting_refs)}")
+            if c.should_cite:
+                extra.append(f"should also cite: {', '.join(c.should_cite)}")
+            reasoning = (f"<details><summary>Reasoning</summary><p>{_e(c.reasoning)}</p></details>"
+                         if c.reasoning else "")
+            items.append(f'<li><span class="badge {cls}">{_e(label)}</span> <b>{_e(" ".join(c.citations))}</b> '
+                         f"<q>{_e(c.sentence)}</q>"
+                         + (f"<br>{_e(c.observation)}" if c.observation else "")
+                         + (f"<br><span class=muted>{_e('; '.join(extra))}</span>" if extra else "")
+                         + reasoning + "</li>")
+        body = (f"<ul class=tight>{''.join(items)}</ul>" if items
+                else "<p>Every citation points to the parts of the source that say it.</p>")
+        if r.uncited_sentences:
+            body += (f"<details><summary>Sentences with no citation ({len(r.uncited_sentences)})</summary>"
+                     "<ul class=tight>" + "".join(f"<li>{_e(s)}</li>" for s in r.uncited_sentences)
+                     + "</ul></details>")
+        if r.errors:
+            body += "<p><b>Errors:</b></p><ul class=tight>" + "".join(f"<li>{_e(e)}</li>" for e in r.errors) + "</ul>"
+        out.append(f'<div class="card"><h3>Citation observations: {_e(r.summary_file)}</h3>{body}</div>')
+    return "".join(out)
+
+
 def _comparison(c: PairwiseComparison) -> str:
     def items(title, values):
         return (f"<p><b>{_e(title)}</b></p><ul class=tight>{''.join(f'<li>{_e(v)}</li>' for v in values)}</ul>"
@@ -216,6 +270,7 @@ def render_html(
     attempts: int | None = None,
     unresolved: list[str] | None = None,
     not_evaluated: dict[str, tuple[str, list[str]]] | None = None,
+    citations: list | None = None,
     title: str = "Summary evaluation report",
     generated_at: str | None = None,
 ) -> str:
@@ -254,6 +309,9 @@ def render_html(
         body += [_comparison(c) for c in ev.comparisons]
         body += [_run_section(run, metrics, rubric, (ev.source_file, run.summary_file) in unreliable)
                  for run in ev.runs]
+
+    if citations:
+        body.append(_citations_section(citations))
 
     if report.unmatched_sources or report.unmatched_summaries:
         items = [f"<li>Source with no summary: {_e(s)}</li>" for s in report.unmatched_sources]

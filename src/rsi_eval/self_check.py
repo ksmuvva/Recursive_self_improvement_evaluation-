@@ -25,6 +25,7 @@ from agents import (
 )
 
 from .cases import is_metadata_field, split_sentences
+from .citations import has_citations
 from .inventory import Inventory
 from .report import CriterionScore, EvaluationReport, unreliable_runs  # noqa: F401
 from .rubric import Metric, Rubric
@@ -47,6 +48,11 @@ class EvalContext:
     unresolved: list[str] = field(default_factory=list)
     skills_dir: Path | None = None  # metric skills, read by tools that score
     scorer_model: Any = None  # model for tools that call a model to score (None = SDK default)
+    # Citation precision (tool two): the format config, the judging model, and the results
+    citation_config: Any = None
+    citation_judge: Any = None
+    citations_required: bool = False  # the citation_precision tool is loaded
+    citation_results: dict[tuple[str, str], Any] = field(default_factory=dict)
     # Sources the input guard stopped before scoring: source -> (reason, its summaries)
     not_evaluated: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
 
@@ -159,6 +165,15 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
                 )
             if not ev.trend:
                 problems.append(f"{ev.source_file}: has several runs but no trend.")
+
+    if ctx.citations_required:
+        for ev in report.evaluations:
+            for run in ev.runs:
+                key = (ev.source_file, run.summary_file)
+                text = refined_texts.get(run.summary_file) or inv.summary_text(run.summary_file)
+                if key not in ctx.citation_results and has_citations(text, ctx.citation_config):
+                    problems.append(f"{ev.source_file} / {run.summary_file}: it has citations but they were "
+                                    "not checked. Run citation_precision on it.")
 
     for name in sorted(source_names - seen_sources - set(report.unmatched_sources)):
         problems.append(f"Source '{name}' is neither evaluated nor listed in unmatched_sources.")

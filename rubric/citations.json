@@ -1,0 +1,22 @@
+{
+  "name": "AIR interview citations",
+  "description": "How summaries cite the asylum interview record (AIR). Change the patterns here for another citation style; the code does not need to change.",
+  "citation_pattern": "\\[AIR\\s+(?P<body>[^\\]]+)\\]",
+  "part_separator": ";",
+  "max_range": 30,
+  "candidates": 4,
+  "references": [
+    {
+      "name": "question",
+      "pattern": "Questions?\\s+(?P<numbers>[\\d\\s,\\-–&]+(?:and\\s+\\d+)?)",
+      "label": "Q{n}",
+      "source_heading": "^#+\\s*Interview questions\\s+(?P<n>\\d+)\\s*$"
+    },
+    {
+      "name": "claimant ID",
+      "pattern": "Claimant\\s+ID",
+      "label": "Claimant ID",
+      "source_heading": "^#+\\s*Attendees id checks\\s*$"
+    }
+  ]
+}

@@ -23,6 +23,7 @@ from agents import Agent, ModelSettings, Tool
 from .discovery import load_tools, skill_index
 from .instructions import build_instructions
 from .report import EvaluationReport
+from .citations import DEFAULT_CITATION_CONFIG
 from .rubric import DEFAULT_RUBRIC, load_rubric
 from .self_check import EvalContext, finish_when_accepted, submit_evaluation
 
@@ -49,6 +50,9 @@ class AgentOptions:
     memory: bool = True
     mode: Mode = "auto"
     rubric_path: Path | None = DEFAULT_RUBRIC
+    citations_path: Path | None = DEFAULT_CITATION_CONFIG  # citation format for citation_precision
+    citation_model: str | None = None  # None = the agent's model
+    citation_reasoning: str | None = "high"  # reasoning effort for the citation judge
     extra_tools: list[Tool] = field(default_factory=list)
     extra_instructions: str = ""
 
