@@ -1,6 +1,21 @@
 {
   "name": "SME summary evaluation metrics",
   "source": "metrics_SME.docx (the metrics end users use to evaluate summaries)",
+  "principles": [
+    "The SME definitions, anchors, steps and the 1-5 scale are fixed and quoted verbatim. Everything under 'scoring' only says how to apply them the same way every time.",
+    "Evidence first, score last: record findings (each with exact quotes), then weigh candidate scores, then choose.",
+    "Every point below 5 is paid for by a recorded finding. If you cannot quote the problem, it does not lower the score.",
+    "Each finding has a severity (minor, major, critical) defined per metric from the anchor wording; the score must fall in the range the metric's rules give for those findings.",
+    "One problem, one metric: a problem lowers only the metric it belongs to (see each metric's do_not_penalise list).",
+    "Judge each summary on its own text against its own source; never let another run, or the summary's length, move a score.",
+    "When two scores remain after the rules and tree of thought, take the one whose anchor wording matches the findings most literally; for consistency, the SME steps say penalise strongly, so take the lower."
+  ],
+  "severity": {
+    "none": "Used only for 'ok' findings (evidence that something is right).",
+    "minor": "Noticeable, but does not impede understanding or change meaning (the wording of the Good (4) anchors).",
+    "major": "Impedes understanding, or changes meaning, in one place (the wording of the Adequate (3) and Poor (2) anchors).",
+    "critical": "Undermines the summary as a whole (the wording of the Very poor (1) anchors). Use it for one global finding, not for a single sentence."
+  },
   "scale": {
     "min": 1,
     "max": 5,
@@ -65,7 +80,149 @@
         "Read the summary and compare it to the transcript. Check if the summary covers the main topic and key points of the transcript, and if it presents them in a clear and logical order.",
         "Assign a score for coherence on a scale of 1 to 5 where 1 corresponds to \"Very poor\", 2 to \"Poor\", 3 to \"Adequate\", 4 to \"Good\", and 5 to \"Very good\"."
       ],
-      "notes": "The SME criteria say coherence is judged on the summary alone, while the SME steps mention the transcript. The transcript is used only to know the topic; the score reflects structure and flow, not coverage (that is relevance)."
+      "notes": "The SME criteria say coherence is judged on the summary alone, while the SME steps mention the transcript. The transcript is used only to know the topic; the score reflects structure and flow, not coverage (that is relevance).",
+      "scoring": {
+        "unit": "Structural problems in the summary: places where order, links between ideas, or the sense of a whole break down.",
+        "labels": [
+          {
+            "name": "ordering",
+            "kind": "problem",
+            "meaning": "An idea is out of logical order (e.g. an outcome before its cause, a detail before the point it qualifies, a point that belongs with an earlier group).",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "transition",
+            "kind": "problem",
+            "meaning": "The move from one idea to the next is abrupt or unexplained; the link a reader needs is missing.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "reference",
+            "kind": "problem",
+            "meaning": "A pronoun or reference ('this', 'they', 'the scheme') has no clear referent in the summary.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "fragmentation",
+            "kind": "problem",
+            "meaning": "An idea stands alone, disconnected from the rest, so the summary reads as a list of fragments rather than a whole.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "major"
+          },
+          {
+            "name": "internal_contradiction",
+            "kind": "problem",
+            "meaning": "Two parts of the summary contradict each other (judged inside the summary, whatever the source says).",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "major"
+          }
+        ],
+        "severity": {
+          "minor": "A reader notices the bump but follows without re-reading (the 4 anchor: 'minor issues with flow or organisation ... do not disrupt').",
+          "major": "A reader has to re-read or reconstruct the link to follow this part (the 3/2 anchors: 'transitions unclear', 'difficult to follow in places').",
+          "critical": "There is no evident organising principle at all; the summary is disjointed throughout (the 1 anchor)."
+        },
+        "required_labels_any": [],
+        "every_sentence_needs_finding": false,
+        "rules": [
+          {
+            "when": {
+              "critical": {
+                "min": 1
+              }
+            },
+            "range": [
+              1,
+              1
+            ],
+            "why": "A critical finding matches the Very poor (1) anchor."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 2
+              }
+            },
+            "range": [
+              2,
+              2
+            ],
+            "why": "Two or more major problems match the Poor (2) anchor; if they dominate the summary, record a critical finding instead."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 1
+              }
+            },
+            "range": [
+              2,
+              3
+            ],
+            "why": "One major problem: Adequate (3), or Poor (2) if it sits at the heart of the summary."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 3
+              }
+            },
+            "range": [
+              3,
+              4
+            ],
+            "why": "Several minor problems: Good (4) if they stay minor taken together, Adequate (3) if together they affect the reading."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 1
+              }
+            },
+            "range": [
+              4,
+              4
+            ],
+            "why": "One or two minor problems match the Good (4) anchor ('minor issues ... may be present')."
+          },
+          {
+            "when": {},
+            "range": [
+              5,
+              5
+            ],
+            "why": "No problem found: the Very good (5) anchor applies. To score lower, record the finding that justifies it."
+          }
+        ],
+        "boundaries": {
+          "4|5": "5 needs a structure you could name (chronological, problem then outcome, by theme) that holds from start to end, with every step linked. Any bump a reader notices is a minor finding, so 4.",
+          "3|4": "Would a reader need to re-read anywhere to follow? If yes, that is a major finding and 4 is out. If every bump is followable on first reading, 4.",
+          "2|3": "3 still has a basic structure you can name, with one weak spot. 2 has no clear structure, or two or more places where the reader loses the thread.",
+          "1|2": "1 only when you cannot name any organising principle and the parts do not connect at all; record that as one critical finding."
+        },
+        "do_not_penalise": [
+          "Grammar, spelling, wording: fluency.",
+          "Missing or unimportant content: relevance. A short summary can be perfectly coherent.",
+          "Facts that disagree with the source: consistency. (A contradiction between two parts of the summary itself is coherence.)",
+          "Order that differs from the source's order, if the summary's own order is logical.",
+          "Bullet points or headings, if they group ideas logically."
+        ],
+        "edge_cases": [
+          "One-sentence summary: judge the order and linking of its clauses; it can score 5.",
+          "Bulleted summary: the bullets need a sensible order and grouping, not prose transitions.",
+          "A summary that ends abruptly mid-thought: transition or fragmentation, major if the last point is left hanging.",
+          "The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.)"
+        ],
+        "source_use": "Read the source only to know the main topic (SME step 1). The SME steps also mention coverage; coverage is scored under relevance, so it does not change the coherence score."
+      }
     },
     {
       "name": "fluency",
@@ -99,7 +256,168 @@
         "Read the summary and evaluate its fluency based on the given criteria.",
         "Assign a score for fluency on a scale of 1 to 5 where 1 corresponds to \"Very poor\", 2 to \"Poor\", 3 to \"Adequate\", 4 to \"Good\", and 5 to \"Very good\"."
       ],
-      "notes": ""
+      "notes": "",
+      "scoring": {
+        "unit": "Language errors in the summary, each distinct error counted once.",
+        "labels": [
+          {
+            "name": "grammar",
+            "kind": "problem",
+            "meaning": "Agreement, tense, article, preposition or other grammatical error.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "spelling",
+            "kind": "problem",
+            "meaning": "Misspelled word (including wrong homophones such as 'their'/'there').",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "punctuation",
+            "kind": "problem",
+            "meaning": "Punctuation that is wrong or that changes or obscures the reading (comma splices, missing full stops).",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "syntax",
+            "kind": "problem",
+            "meaning": "Sentence construction is broken, run-on or so convoluted that the meaning is unclear.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "major"
+          },
+          {
+            "name": "word_choice",
+            "kind": "problem",
+            "meaning": "Awkward, wrong or unidiomatic word or phrase.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "repetition",
+            "kind": "problem",
+            "meaning": "The same word or phrasing repeated so that the language reads clumsily.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          }
+        ],
+        "severity": {
+          "minor": "The error is visible but the sentence is understood at once (the 4 anchor: 'minor issues ... do not impede understanding').",
+          "major": "The reader has to work out what the sentence means, or the error makes it ambiguous (the 3/2 anchors).",
+          "critical": "Errors are pervasive and understanding is significantly impeded across the summary (the 1 anchor)."
+        },
+        "required_labels_any": [],
+        "every_sentence_needs_finding": false,
+        "rules": [
+          {
+            "when": {
+              "critical": {
+                "min": 1
+              }
+            },
+            "range": [
+              1,
+              1
+            ],
+            "why": "A critical finding matches the Very poor (1) anchor."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 8
+              }
+            },
+            "range": [
+              2,
+              3
+            ],
+            "why": "Frequent errors (eight or more) match 'frequent grammatical, spelling, or structural issues' (2) or 'some errors present' (3), even if each one is minor."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 2
+              }
+            },
+            "range": [
+              2,
+              2
+            ],
+            "why": "Two or more major problems match the Poor (2) anchor; if they dominate the summary, record a critical finding instead."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 1
+              }
+            },
+            "range": [
+              2,
+              3
+            ],
+            "why": "One major problem: Adequate (3), or Poor (2) if it sits at the heart of the summary."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 3
+              }
+            },
+            "range": [
+              3,
+              4
+            ],
+            "why": "Several minor problems: Good (4) if they stay minor taken together, Adequate (3) if together they affect the reading."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 1
+              }
+            },
+            "range": [
+              4,
+              4
+            ],
+            "why": "One or two minor problems match the Good (4) anchor ('minor issues ... may be present')."
+          },
+          {
+            "when": {},
+            "range": [
+              5,
+              5
+            ],
+            "why": "No problem found: the Very good (5) anchor applies. To score lower, record the finding that justifies it."
+          }
+        ],
+        "boundaries": {
+          "4|5": "5 means no error at all: you read every sentence and found nothing to record. One typo is a minor finding, so 4.",
+          "3|4": "3 when the language is 'occasionally awkward or repetitive' with several errors, or one sentence whose meaning has to be worked out. 4 when every sentence is understood at once.",
+          "2|3": "2 when errors are frequent or sentence construction is often unclear. 3 when the summary is understandable with some errors.",
+          "1|2": "1 only when errors are pervasive and the summary is hard to understand as a whole; record that as one critical finding."
+        },
+        "do_not_penalise": [
+          "Order and organisation of ideas: coherence.",
+          "Content choices or facts: relevance and consistency.",
+          "Terms, names and abbreviations copied from the source.",
+          "A consistent, deliberate note or bullet style (e.g. 'Output: 520 MWh, 8% under forecast')."
+        ],
+        "edge_cases": [
+          "The same error repeated (e.g. one word misspelled three times) is one finding; note the repetition in the finding.",
+          "British and American spelling are both correct; mixing them within the summary is at most one minor finding.",
+          "Long but correct sentences are not errors; a sentence too convoluted to follow on first reading is syntax.",
+          "Formatting debris from file conversion (stray line breaks, page numbers) is not a language error."
+        ],
+        "source_use": "Do not read the source for fluency (SME criteria: 'just judge the summary')."
+      }
     },
     {
       "name": "relevance",
@@ -134,7 +452,151 @@
         "Assess how well the summary covers the main points of the transcript, and how much irrelevant or redundant information it contains.",
         "Assign a score for relevance on a scale of 1 to 5 where 1 corresponds to \"Very poor\", 2 to \"Poor\", 3 to \"Adequate\", 4 to \"Good\", and 5 to \"Very good\"."
       ],
-      "notes": "Do not penalise factual errors here; they belong to consistency."
+      "notes": "Do not penalise factual errors here; they belong to consistency.",
+      "scoring": {
+        "unit": "The source's key points (each covered, under-emphasised or missing) and the summary's low-value content (peripheral or redundant).",
+        "labels": [
+          {
+            "name": "covered",
+            "kind": "ok",
+            "meaning": "A key point of the source that the summary includes with fitting prominence.",
+            "summary_quote": "required",
+            "source_quote": "required"
+          },
+          {
+            "name": "under_emphasised",
+            "kind": "problem",
+            "meaning": "A key point that is present but buried, vague or outweighed by less important content.",
+            "summary_quote": "required",
+            "source_quote": "required",
+            "default_severity": "minor"
+          },
+          {
+            "name": "missing",
+            "kind": "problem",
+            "meaning": "A key point of the source that the summary leaves out.",
+            "summary_quote": "none",
+            "source_quote": "required",
+            "default_severity": "major"
+          },
+          {
+            "name": "peripheral",
+            "kind": "problem",
+            "meaning": "Content in the summary that is low-value or peripheral given the source's main points.",
+            "summary_quote": "required",
+            "source_quote": "optional",
+            "default_severity": "minor"
+          },
+          {
+            "name": "redundant",
+            "kind": "problem",
+            "meaning": "The same content stated more than once in the summary.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          }
+        ],
+        "severity": {
+          "minor": "A secondary point missing or under-emphasised, or a small amount of peripheral or repeated content (the 4 anchor: 'minor inclusion of less important detail').",
+          "major": "A central point missing or obscured, or peripheral content that outweighs key content (the 3/2 anchors: 'key information under-emphasised', 'important points ... missing, obscured, or outweighed').",
+          "critical": "The summary misses the main point(s) of the source or is largely unfocused (the 1 anchor)."
+        },
+        "required_labels_any": [
+          "covered",
+          "under_emphasised",
+          "missing"
+        ],
+        "every_sentence_needs_finding": false,
+        "rules": [
+          {
+            "when": {
+              "critical": {
+                "min": 1
+              }
+            },
+            "range": [
+              1,
+              1
+            ],
+            "why": "A critical finding matches the Very poor (1) anchor."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 2
+              }
+            },
+            "range": [
+              2,
+              2
+            ],
+            "why": "Two or more major problems match the Poor (2) anchor; if they dominate the summary, record a critical finding instead."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 1
+              }
+            },
+            "range": [
+              2,
+              3
+            ],
+            "why": "One major problem: Adequate (3), or Poor (2) if it sits at the heart of the summary."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 3
+              }
+            },
+            "range": [
+              3,
+              4
+            ],
+            "why": "Several minor problems: Good (4) if they stay minor taken together, Adequate (3) if together they affect the reading."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 1
+              }
+            },
+            "range": [
+              4,
+              4
+            ],
+            "why": "One or two minor problems match the Good (4) anchor ('minor issues ... may be present')."
+          },
+          {
+            "when": {},
+            "range": [
+              5,
+              5
+            ],
+            "why": "No problem found: the Very good (5) anchor applies. To score lower, record the finding that justifies it."
+          }
+        ],
+        "boundaries": {
+          "4|5": "5 when every central point is covered with fitting prominence and nothing in the summary is peripheral or repeated. Any low-value detail or a missing secondary point is a minor finding, so 4.",
+          "3|4": "4 when all central points are there and only secondary things are off. 3 when a central point is under-emphasised or missing, or low-value content is noticeably mixed in.",
+          "2|3": "2 when more than one central point is missing or obscured, or peripheral content outweighs the key content.",
+          "1|2": "1 only when the summary misses what the source is mainly about; record that as one critical finding."
+        },
+        "key_points": "Before reading the summary, list the source's key points: its purpose or main topic, its main findings or outcomes, decisions and actions, the numbers that matter, and conditions or caveats that change what the outcome means. Mark each central (a reader of the summary must know it) or secondary (useful, not essential). Typically 3-10 points; one line each, with a source quote.",
+        "do_not_penalise": [
+          "Factual errors in what the summary says: consistency. A key point that is included but stated wrongly is still covered for relevance.",
+          "Order or language: coherence and fluency.",
+          "Secondary points left out of a short summary when every central point is covered: record nothing for them."
+        ],
+        "edge_cases": [
+          "Length: judge selection against what a summary of this length can hold. A short summary is not penalised for leaving out secondary points; it is penalised for spending words on low-value detail.",
+          "A caveat that changes the meaning of an outcome (e.g. 'subject to a grid capacity study') is a key point; leaving it out can be major.",
+          "Background that the source itself treats as minor (history, boilerplate, contact details) is peripheral if it takes space in the summary.",
+          "Restating the same fact in different words is redundant, not peripheral."
+        ],
+        "source_use": "Required: key points come from the source."
+      }
     },
     {
       "name": "consistency",
@@ -171,7 +633,177 @@
         "Read the summary and compare it to the transcript. Further strongly penalize summaries that do not make it clear when the facts taken from the source are merely implied.",
         "Assign a score for consistency on a scale of 1 to 5 where 1 corresponds to \"Very poor\", 2 to \"Poor\", 3 to \"Adequate\", 4 to \"Good\", and 5 to \"Very good\"."
       ],
-      "notes": "Do not penalise omissions here; they belong to relevance."
+      "notes": "Do not penalise omissions here; they belong to relevance.",
+      "scoring": {
+        "unit": "Every factual claim in the summary, one fact per claim (numbers, names, dates, causes, outcomes, attributions, certainty).",
+        "labels": [
+          {
+            "name": "supported",
+            "kind": "ok",
+            "meaning": "Explicitly stated in the source (paraphrase, rounding and correct arithmetic count as stated).",
+            "summary_quote": "required",
+            "source_quote": "required"
+          },
+          {
+            "name": "implied_flagged",
+            "kind": "ok",
+            "meaning": "Only implied by the source, and the summary signals that (e.g. 'suggests', 'appears', 'likely').",
+            "summary_quote": "required",
+            "source_quote": "required"
+          },
+          {
+            "name": "implied_unflagged",
+            "kind": "problem",
+            "meaning": "Only implied by the source, but the summary states it as definite fact, including dropping a hedge or condition ('plans to ... subject to' becomes 'will').",
+            "summary_quote": "required",
+            "source_quote": "required",
+            "default_severity": "major"
+          },
+          {
+            "name": "unsupported",
+            "kind": "problem",
+            "meaning": "Not in the source at all (invented, or outside knowledge), stated as fact.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "major"
+          },
+          {
+            "name": "contradicted",
+            "kind": "problem",
+            "meaning": "The source says otherwise.",
+            "summary_quote": "required",
+            "source_quote": "required",
+            "default_severity": "major"
+          },
+          {
+            "name": "imprecise",
+            "kind": "problem",
+            "meaning": "Close to the source but loosened or slightly off, without changing what the fact means.",
+            "summary_quote": "required",
+            "source_quote": "required",
+            "default_severity": "minor"
+          }
+        ],
+        "severity": {
+          "minor": "An imprecision that does not materially alter the meaning of the fact (the 4 anchor). An unsupported or unflagged implied claim is minor only if it adds no fact a reader would rely on (e.g. a harmless connective).",
+          "major": "A fact is wrong, invented, or stated with more certainty than the source gives: wrong number, name, date, direction, cause, attribution or condition (the 3/2 anchors). The SME steps say to penalise these strongly, so major is the default for unsupported, contradicted and implied_unflagged.",
+          "critical": "The central fact of the source is misrepresented so the overall account is wrong, or errors run through the whole summary (the 1 anchor)."
+        },
+        "required_labels_any": [
+          "supported",
+          "implied_flagged",
+          "implied_unflagged",
+          "unsupported",
+          "contradicted",
+          "imprecise"
+        ],
+        "every_sentence_needs_finding": true,
+        "rules": [
+          {
+            "when": {
+              "critical": {
+                "min": 1
+              }
+            },
+            "range": [
+              1,
+              1
+            ],
+            "why": "A critical finding matches the Very poor (1) anchor."
+          },
+          {
+            "when": {
+              "problem_share": {
+                "min": 0.5
+              },
+              "major": {
+                "min": 1
+              }
+            },
+            "range": [
+              1,
+              2
+            ],
+            "why": "Half or more of the claims are problems, including a major one: 'largely factually inconsistent' (1) or 'multiple factual errors' (2)."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 2
+              }
+            },
+            "range": [
+              2,
+              2
+            ],
+            "why": "Two or more major errors match 'multiple factual errors or misrepresentations' (2)."
+          },
+          {
+            "when": {
+              "major": {
+                "min": 1
+              }
+            },
+            "range": [
+              2,
+              3
+            ],
+            "why": "One major error: 'some factual inconsistencies ... broadly accurate' (3), or 2 if it concerns a central fact (penalise strongly)."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 3
+              }
+            },
+            "range": [
+              3,
+              4
+            ],
+            "why": "Several imprecisions: 4 if none changes meaning even together, 3 if together they blur the account."
+          },
+          {
+            "when": {
+              "minor": {
+                "min": 1
+              }
+            },
+            "range": [
+              4,
+              4
+            ],
+            "why": "'Minor inaccuracies or imprecisions ... do not materially alter the meaning' (4)."
+          },
+          {
+            "when": {},
+            "range": [
+              5,
+              5
+            ],
+            "why": "Every claim supported or correctly flagged as implied: 'All facts ... fully consistent' (5)."
+          }
+        ],
+        "boundaries": {
+          "4|5": "5 needs every claim supported or flagged as implied. One imprecision is a minor finding, so 4.",
+          "3|4": "Does any error change what a reader would believe about a fact? If yes, it is major and 4 is out.",
+          "2|3": "One major error with the rest accurate is 3 (2 if it concerns the source's central fact). Two or more major errors are 2.",
+          "1|2": "1 when the account as a whole is wrong (central fact misrepresented, or most claims are problems)."
+        },
+        "do_not_penalise": [
+          "Omissions and selection: relevance.",
+          "Language and structure: fluency and coherence.",
+          "Correct paraphrase, rounding ('about 8 percent' for 8.1 percent), unit conversion or arithmetic derived from source figures."
+        ],
+        "edge_cases": [
+          "A true fact from outside the source is still unsupported: consistency is judged against the source only.",
+          "Certainty matters: 'will' for 'plans to', 'caused' for 'may have contributed', or dropping a condition, is implied_unflagged (major).",
+          "Evaluative words the source does not use ('successful', 'disappointing') are unsupported claims; minor if mild, major if they change the judgment a reader takes away.",
+          "Attribution: saying A said something that B said is contradicted.",
+          "One sentence often holds several claims; split it and classify each.",
+          "When the source is internally inconsistent, a summary that follows either version is supported; note it."
+        ],
+        "source_use": "Required: every claim is checked against the source text."
+      }
     }
   ]
 }

@@ -22,15 +22,37 @@ class ScoreCandidate(BaseModel):
     case_against: str = Field(description="Evidence and anchor wording that argue against it")
 
 
+Severity = Literal["none", "minor", "major", "critical"]
+
+
+class Finding(BaseModel):
+    """One piece of evidence behind a metric score, e.g. one claim checked against the source."""
+
+    label: str = Field(
+        description="A finding label from the metric's skill, e.g. supported, contradicted, missing, transition"
+    )
+    severity: Severity = Field(
+        description="none for an 'ok' label; otherwise minor, major or critical as the skill defines them"
+    )
+    summary_quote: str | None = Field(description="Exact words from the summary, or null")
+    source_quote: str | None = Field(description="Exact words from the source, or null")
+    note: str = Field(description="What the finding is, in one sentence")
+
+
 class CriterionScore(BaseModel):
+    """Fields are in the order to work in: evidence, reasoning, candidates, then the score."""
+
     criterion: str = Field(description="Metric name from the rubric, e.g. coherence, fluency, relevance, consistency")
-    score: int = Field(description="1 (very poor) to 5 (very good)")
+    findings: list[Finding] = Field(
+        description="The evidence, as the metric's skill asks for it. Every point below 5 needs a problem finding."
+    )
     reasoning: list[str] = Field(
         description="Chain of thought: the metric's assessment steps worked through in order, with evidence."
     )
     candidates: list[ScoreCandidate] = Field(
         description="Tree of thought: at least two candidate scores considered, including the chosen one."
     )
+    score: int = Field(description="1 (very poor) to 5 (very good), within the range the findings allow")
     rationale: str = Field(description="Why the chosen score beat the other candidates")
 
 

@@ -61,6 +61,14 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
                     lines.append("")
                     lines += [f"  {i}. {step}" for i, step in enumerate(s.reasoning, 1)]
                     lines.append("")
+                    if s.findings:
+                        lines.append("  Findings:")
+                        for fd in s.findings:
+                            sev = "" if fd.severity == "none" else f", {fd.severity}"
+                            quote = f' "{_cell(fd.summary_quote)}"' if fd.summary_quote else ""
+                            src = f' (source: "{_cell(fd.source_quote)}")' if fd.source_quote else ""
+                            lines.append(f"  - *{fd.label}{sev}*:{quote}{src} {_cell(fd.note)}")
+                        lines.append("")
                     lines.append("  Scores considered:")
                     for c in s.candidates:
                         mark = " ✔" if c.score == s.score else ""

@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 DEFAULT_RUBRIC = Path("rubric/sme_metrics.json")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -19,6 +20,83 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 class Anchor(BaseModel):
     label: str
     description: str
+
+
+QuoteRule = Literal["required", "optional", "none"]
+SEVERITIES = ("minor", "major", "critical")
+
+
+class FindingLabel(BaseModel):
+    """One kind of finding for a metric, e.g. consistency's ``contradicted``."""
+
+    name: str
+    kind: Literal["ok", "problem"]
+    meaning: str
+    summary_quote: QuoteRule
+    source_quote: QuoteRule
+    default_severity: str | None = None
+
+
+class Bound(BaseModel):
+    min: float | None = None
+    max: float | None = None
+
+    def holds(self, value: float) -> bool:
+        return (self.min is None or value >= self.min) and (self.max is None or value <= self.max)
+
+
+class ScoreRule(BaseModel):
+    """If every count in ``when`` is within its bounds, the score must be in ``range``.
+
+    Counts: ``minor``, ``major``, ``critical``, ``problems``, ``findings``,
+    ``problem_share`` (problems / findings) and ``label:<name>``.
+    """
+
+    when: dict[str, Bound]
+    range: tuple[int, int]
+    why: str
+
+
+class Scoring(BaseModel):
+    """How to compute a metric's score from evidence. Never changes what the metric means."""
+
+    unit: str
+    labels: list[FindingLabel]
+    severity: dict[str, str]
+    required_labels_any: list[str] = Field(default_factory=list)
+    every_sentence_needs_finding: bool = False
+    rules: list[ScoreRule]
+    boundaries: dict[str, str] = Field(default_factory=dict)
+    do_not_penalise: list[str] = Field(default_factory=list)
+    edge_cases: list[str] = Field(default_factory=list)
+    key_points: str = ""
+    source_use: str = ""
+
+    def label(self, name: str) -> FindingLabel | None:
+        return next((lb for lb in self.labels if lb.name == name), None)
+
+    def counts(self, findings: list[tuple[str, str]]) -> dict[str, float]:
+        """Counts from (label, severity) pairs."""
+        c: dict[str, float] = {s: 0 for s in SEVERITIES}
+        c["findings"] = len(findings)
+        c["problems"] = 0
+        for name, severity in findings:
+            c[f"label:{name}"] = c.get(f"label:{name}", 0) + 1
+            lb = self.label(name)
+            if lb is not None and lb.kind == "problem":
+                c["problems"] += 1
+                if severity in SEVERITIES:
+                    c[severity] += 1
+        c["problem_share"] = c["problems"] / c["findings"] if c["findings"] else 0.0
+        return c
+
+    def allowed_range(self, findings: list[tuple[str, str]]) -> tuple[tuple[int, int], ScoreRule | None, dict[str, float]]:
+        """The score range the first matching rule allows for these findings."""
+        counts = self.counts(findings)
+        for rule in self.rules:
+            if all(bound.holds(counts.get(key, 0)) for key, bound in rule.when.items()):
+                return rule.range, rule, counts
+        return (1, 5), None, counts
 
 
 class Metric(BaseModel):
@@ -30,6 +108,7 @@ class Metric(BaseModel):
     anchors: dict[str, Anchor]
     steps: list[str]
     notes: str = ""
+    scoring: Scoring | None = None
 
 
 class VerdictRule(BaseModel):
@@ -48,6 +127,8 @@ class Scale(BaseModel):
 class Rubric(BaseModel):
     name: str
     source: str = ""
+    principles: list[str] = Field(default_factory=list)
+    severity: dict[str, str] = Field(default_factory=dict)
     scale: Scale
     verdict_rule: VerdictRule
     metrics: list[Metric]
@@ -55,6 +136,10 @@ class Rubric(BaseModel):
     @property
     def metric_names(self) -> list[str]:
         return [m.name for m in self.metrics]
+
+    def metric(self, name: str) -> Metric | None:
+        name = name.strip().lower()
+        return next((m for m in self.metrics if m.name == name), None)
 
     def verdict_for(self, scores: dict[str, int]) -> str:
         values = list(scores.values())

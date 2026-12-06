@@ -37,7 +37,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--no-memory", action="store_true", help="Do not read or update memory")
     p.add_argument("--max-turns", type=int, default=60)
-    p.add_argument("--max-self-check-rounds", type=int, default=3)
+    p.add_argument("--max-self-check-rounds", type=int, default=5)
     return p
 
 
