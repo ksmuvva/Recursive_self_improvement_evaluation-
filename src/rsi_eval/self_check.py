@@ -15,6 +15,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from agents import FunctionToolResult, RunContextWrapper, ToolsToFinalOutputResult, function_tool
 
@@ -38,6 +39,8 @@ class EvalContext:
     history: list[list[str]] = field(default_factory=list)  # problems found per attempt
     accepted: EvaluationReport | None = None
     unresolved: list[str] = field(default_factory=list)
+    skills_dir: Path | None = None  # metric skills, read by tools that score
+    scorer_model: Any = None  # model for tools that call a model to score (None = SDK default)
 
 
 _TRANSLATE = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
@@ -200,13 +203,16 @@ def _sentences(text: str) -> list[str]:
     return out
 
 
-def _finding_problems(
-    where: str, s: CriterionScore, metric: Metric | None, summary_text: str, source_text: str | None
-) -> list[str]:
-    """Check the evidence behind one score, and that the score is one the evidence allows."""
+def check_findings(
+    label: str, findings: list, metric: Metric | None, summary_text: str, source_text: str | None
+) -> tuple[list[str], list[tuple[str, str]] | None]:
+    """Check findings against the texts and the metric's labels.
+
+    Returns the problems, and the (label, severity) pairs the scoring rules count
+    (None when the metric has no scoring rules).
+    """
     problems = []
-    label = f"{where}: '{s.criterion}'"
-    for i, f in enumerate(s.findings, 1):
+    for i, f in enumerate(findings, 1):
         if f.summary_quote and not _quote_found(f.summary_quote, summary_text):
             problems.append(f"{label} finding {i} summary_quote is not in the summary: "
                             f"\"{f.summary_quote[:120]}\". Copy it exactly.")
@@ -215,11 +221,11 @@ def _finding_problems(
                             f"\"{f.source_quote[:120]}\". Copy it exactly.")
     scoring = metric.scoring if metric is not None else None
     if scoring is None:
-        return problems
+        return problems, None
 
     valid = [lb.name for lb in scoring.labels]
     pairs = []
-    for i, f in enumerate(s.findings, 1):
+    for i, f in enumerate(findings, 1):
         lb = scoring.label(f.label.strip().lower())
         if lb is None:
             problems.append(f"{label} finding {i} has label '{f.label}'; use one of: {', '.join(valid)}.")
@@ -239,19 +245,32 @@ def _finding_problems(
                         f"({', '.join(scoring.required_labels_any)}). {scoring.unit}")
 
     if scoring.every_sentence_needs_finding:
-        quotes = [_normalise(f.summary_quote).strip(" .\"'") for f in s.findings if f.summary_quote]
+        quotes = [_normalise(f.summary_quote).strip(" .\"'") for f in findings if f.summary_quote]
         for sentence in _sentences(summary_text):
             sent = _normalise(sentence).strip(" .\"'")
             if not any(q and (q in sent or sent in q) for q in quotes):
                 problems.append(f"{label}: no finding covers the sentence \"{sentence[:120]}\". "
                                 f"Classify every claim in the summary.")
+    return problems, pairs
 
-    (lo, hi), rule, counts = scoring.allowed_range(pairs)
+
+def describe_range(lo: int, hi: int) -> str:
+    return str(lo) if lo == hi else f"{lo} to {hi}"
+
+
+def _finding_problems(
+    where: str, s: CriterionScore, metric: Metric | None, summary_text: str, source_text: str | None
+) -> list[str]:
+    """Check the evidence behind one score, and that the score is one the evidence allows."""
+    label = f"{where}: '{s.criterion}'"
+    problems, pairs = check_findings(label, s.findings, metric, summary_text, source_text)
+    if pairs is None:
+        return problems
+    (lo, hi), rule, counts = metric.scoring.allowed_range(pairs)
     if not lo <= s.score <= hi:
         found = ", ".join(f"{int(counts[k])} {k}" for k in ("critical", "major", "minor") if counts[k])
-        allowed = str(lo) if lo == hi else f"{lo} to {hi}"
         problems.append(
-            f"{label} is {s.score}, but its findings ({found or 'no problems'}) allow {allowed}: "
+            f"{label} is {s.score}, but its findings ({found or 'no problems'}) allow {describe_range(lo, hi)}: "
             f"{rule.why if rule else ''} Change the score, or correct the findings if they are wrong."
         )
     return problems
