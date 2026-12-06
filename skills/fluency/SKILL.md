@@ -1,18 +1,20 @@
 ---
 name: fluency
-description: Use to score a summary's Fluency (grammar, spelling, syntax and readability of the summary) on the SME 1-5 rubric, reasoning step by step and weighing candidate scores before deciding.
+description: Use to score a summary's Fluency (grammar, spelling and syntax) on the SME 1-5 rubric: record each quoted language error, apply the scoring rules, weigh candidate scores, then decide.
 ---
 
 # Fluency (SME metric)
 
 Fluency is the quality of the summary in terms of grammar, spelling and syntax. It is one of the four SME metrics that end users score
-summaries on; the full rubric is in `rubric/sme_metrics.json`.
+summaries on. The SME wording below is fixed and quoted exactly; the rest of this skill
+says how to apply it so that the same summary gets the same score every time. The
+machine-readable version is in `rubric/sme_metrics.json`.
 
 ## Definition (SME criteria)
 
 Fluency(1-5): The language used in the summary is fluent, grammatically well-structured, and free from spelling errors. You do not need to refer to the interview transcript, just judge the summary.
 
-## Score anchors
+## Score anchors (SME)
 
 - **1 – Very poor:** The summary lacks fluency. Pervasive language errors and poor structure significantly impede understanding and readability.
 - **2 – Poor:** The summary has frequent grammatical, spelling, or structural issues. Sentence construction is often unclear, making the text difficult to read in places.
@@ -22,53 +24,124 @@ Fluency(1-5): The language used in the summary is fluent, grammatically well-str
 
 Bands: Poor = 1–2, Fair = 3, Good = 4–5.
 
-## Scope
-
-Judge only the language of the summary. Do not use the source. Structure across sentences is coherence; content choices are relevance; facts are consistency.
-
 ## SME assessment steps
 
 1. Read the summary and evaluate its fluency based on the given criteria.
 2. Assign a score for fluency on a scale of 1 to 5 where 1 corresponds to "Very poor", 2 to "Poor", 3 to "Adequate", 4 to "Good", and 5 to "Very good".
 
+**Use of the source:** Do not read the source for fluency (SME criteria: 'just judge the summary').
+
+## How the score is computed
+
+Evidence first, score last. You record findings, each with exact quotes; the findings
+fix a range of allowed scores; then you weigh candidates inside that range and choose.
+Every point below 5 must be paid for by a recorded problem finding: if you cannot quote
+the problem, it does not lower the score. `submit_evaluation` checks all of this and
+rejects a score outside the range its findings allow.
+
+**Unit of evidence:** Language errors in the summary, each distinct error counted once.
+
+### Finding labels
+
+| Label | Kind | Meaning | Summary quote | Source quote | Usual severity |
+| --- | --- | --- | --- | --- | --- |
+| `grammar` | problem | Agreement, tense, article, preposition or other grammatical error. | required | none | minor |
+| `spelling` | problem | Misspelled word (including wrong homophones such as 'their'/'there'). | required | none | minor |
+| `punctuation` | problem | Punctuation that is wrong or that changes or obscures the reading (comma splices, missing full stops). | required | none | minor |
+| `syntax` | problem | Sentence construction is broken, run-on or so convoluted that the meaning is unclear. | required | none | major |
+| `word_choice` | problem | Awkward, wrong or unidiomatic word or phrase. | required | none | minor |
+| `repetition` | problem | The same word or phrasing repeated so that the language reads clumsily. | required | none | minor |
+
+"required" means the self-check rejects the finding without that quote. Quotes are
+copied exactly from the text files; use "..." only to skip words inside one passage.
+
+### Severity
+
+- **minor:** The error is visible but the sentence is understood at once (the 4 anchor: 'minor issues ... do not impede understanding').
+- **major:** The reader has to work out what the sentence means, or the error makes it ambiguous (the 3/2 anchors).
+- **critical:** Errors are pervasive and understanding is significantly impeded across the summary (the 1 anchor).
+
+### Scoring rules
+
+| Findings (first matching row) | Allowed score | Why |
+| --- | --- | --- |
+| 1+ critical | 1 | A critical finding matches the Very poor (1) anchor. |
+| 8+ minor | 2 to 3 | Frequent errors (eight or more) match 'frequent grammatical, spelling, or structural issues' (2) or 'some errors present' (3), even if each one is minor. |
+| 2+ major | 2 | Two or more major problems match the Poor (2) anchor; if they dominate the summary, record a critical finding instead. |
+| 1+ major | 2 to 3 | One major problem: Adequate (3), or Poor (2) if it sits at the heart of the summary. |
+| 3+ minor | 3 to 4 | Several minor problems: Good (4) if they stay minor taken together, Adequate (3) if together they affect the reading. |
+| 1+ minor | 4 | One or two minor problems match the Good (4) anchor ('minor issues ... may be present'). |
+| otherwise | 5 | No problem found: the Very good (5) anchor applies. To score lower, record the finding that justifies it. |
+
+### Between two adjacent scores
+
+- **4 or 5:** 5 means no error at all: you read every sentence and found nothing to record. One typo is a minor finding, so 4.
+- **3 or 4:** 3 when the language is 'occasionally awkward or repetitive' with several errors, or one sentence whose meaning has to be worked out. 4 when every sentence is understood at once.
+- **2 or 3:** 2 when errors are frequent or sentence construction is often unclear. 3 when the summary is understandable with some errors.
+- **1 or 2:** 1 only when errors are pervasive and the summary is hard to understand as a whole; record that as one critical finding.
+
+### Do not penalise here
+
+- Order and organisation of ideas: coherence.
+- Content choices or facts: relevance and consistency.
+- Terms, names and abbreviations copied from the source.
+- A consistent, deliberate note or bullet style (e.g. 'Output: 520 MWh, 8% under forecast').
+
+### Edge cases
+
+- The same error repeated (e.g. one word misspelled three times) is one finding; note the repetition in the finding.
+- British and American spelling are both correct; mixing them within the summary is at most one minor finding.
+- Long but correct sentences are not errors; a sentence too convoluted to follow on first reading is syntax.
+- Formatting debris from file conversion (stray line breaks, page numbers) is not a language error.
+
 ## How to score: chain of thought
 
-Work through these steps in order and write each one down as a line of
-`reasoning` in the score you submit. Quote the summary (and the source where it
-matters) instead of describing it.
+Work through these steps in order and write each one down as a line of `reasoning`,
+quoting the text instead of describing it.
 
-1. Read the summary once for readability: note any sentence you had to read twice.
-2. Go sentence by sentence and list every grammatical error, spelling mistake, punctuation problem and malformed sentence, with the exact words.
-3. List awkward, wordy or repetitive phrasing, with the exact words.
-4. Count the errors and judge their effect: do they impede understanding, slightly affect readability, or not matter?
-5. Separate genuine errors from acceptable style choices (bullet points, abbreviations, house style) so you do not penalise them.
+1. **Read every sentence once, in order.** Do not read the source (the SME criteria say to judge the summary alone).
+2. **Record each distinct error** as a finding with the exact words: `grammar`, `spelling`, `punctuation`, `syntax`, `word_choice` or `repetition`. The same error repeated is one finding.
+3. **Re-read for awkwardness.** Read the summary again, this time only for clumsy or repetitive phrasing the first pass let through.
+4. **Severity.** Understood at once despite the error is minor; the reader has to work out the meaning is major; errors everywhere that impede understanding overall is one critical finding.
+5. **Range.** Count findings by severity and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
 
 Do not commit to the first score that comes to mind.
 
-1. **Branch.** Name at least two candidate scores that the evidence could
-   support, usually the two adjacent anchors your findings sit between.
-2. **Argue each branch.** For each candidate, write the case for it and the case
-   against it, using the evidence from your reasoning and the exact anchor
-   wording above.
-3. **Prune.** Drop any candidate whose anchor description contradicts something
-   you found. If a finding is doubtful, go back to the text and settle it
-   before choosing.
-4. **Decide.** Choose the candidate that best matches the anchor wording, and
-   state in one or two sentences why it beat the others.
+1. **Branch.** Name at least two candidate scores: the scores in the allowed range, plus
+   the nearest score outside it if you are unsure a finding is right.
+2. **Argue each branch.** For each candidate, write the case for and the case against,
+   citing your findings and the exact anchor wording.
+3. **Prune.** Drop candidates outside the allowed range. If you want to keep one, a
+   finding must be wrong: go back to the text, fix the finding (its label or severity),
+   and recount. Never move the score without changing the evidence.
+4. **Decide.** Choose the candidate whose anchor wording matches the findings most
+   literally, and say in `rationale` why it beat the others.
 
-Typical branches: no errors at all but a little wordy, 4 or 5? A few spelling slips, 3 or 4? The deciding question is the anchor wording: "do not impede understanding" (4) versus "may slightly affect readability" (3).
+Typical branches: 4 or 5 for clean text (5 only if you recorded no error after two passes), and 3 or 4 for text with a few slips (3 when the language is 'occasionally awkward or repetitive' and the errors together slow the reading).
+
+## Worked example
+
+Summary: "The pilot have connected 120 households. Over the year it's output was 520 MWh, which was below forecast, which was due to a cloudy autumn, which reduced generation."
+
+- Findings:
+  - `grammar`, minor: "The pilot have connected" (agreement).
+  - `spelling`, minor: "it's output" (should be "its").
+  - `syntax`, major: "which was below forecast, which was due to a cloudy autumn, which reduced generation": a chain of 'which' clauses the reader has to untangle.
+- Counts: 1 major, 2 minor. The rule "One major problem" allows 2 to 3.
+- Tree of thought: 3 ('understandable, but occasionally awkward', 'some errors') against 2 ('frequent ... issues', 'often unclear'). Only one sentence is hard, so 3.
+- Score: **3**.
 
 ## What to submit for this metric
 
-In `scores`, one entry with:
+In `scores`, one entry, filled in this order:
 - `criterion`: `fluency`
-- `score`: 1–5
+- `findings`: every finding, with label, severity, quotes and a one-sentence note
 - `reasoning`: your chain-of-thought steps, in order
 - `candidates`: every score you considered, each with `case_for` and `case_against`
-  (the chosen score must be one of them)
+- `score`: 1–5, inside the range your findings allow
 - `rationale`: why the chosen score won, in one or two sentences
 
-Each problem you found also goes in `issues` (kind: fluency), with the
-exact words from the summary and, where relevant, from the source.
+Copy each problem a reader should act on into the run's `issues` too (kind:
+fluency), with the same quotes.

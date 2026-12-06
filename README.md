@@ -130,18 +130,46 @@ Each metric has a skill (`skills/coherence/`, `skills/fluency/`,
 `skills/relevance/`, `skills/consistency/`) with the SME definition, anchors and
 assessment steps, plus how to reason through them:
 
+The SME wording (definitions, anchors, steps, 1–5 scale) is quoted verbatim and
+never changes. What the rubric adds, under each metric's `scoring` block, is *how*
+to compute the score so the same summary gets the same score every time:
+
+- **Findings, with quotes.** The agent records evidence first. Each metric has its
+  own finding labels: consistency classifies every claim (`supported`,
+  `implied_flagged`, `implied_unflagged`, `unsupported`, `contradicted`,
+  `imprecise`); relevance lists the source's key points (`covered`,
+  `under_emphasised`, `missing`) and low-value content (`peripheral`, `redundant`);
+  coherence records structural breaks (`ordering`, `transition`, `reference`,
+  `fragmentation`, `internal_contradiction`); fluency records each language error.
+  Every quote is checked against the real text.
+- **Severity from the anchors.** Each problem is minor, major or critical, defined
+  per metric from the anchor wording (e.g. for coherence, "the reader must re-read
+  to follow" is major).
+- **Rules turn findings into an allowed range.** For example, consistency with one
+  major error allows 2 to 3, with two allows 2, and with no problems allows only 5.
+  Every point below 5 has to be paid for by a quoted finding.
+- **Boundary cases, edge cases and a worked example** for each metric, plus a list
+  of what the metric must not penalise, so a problem only lowers the metric it
+  belongs to.
+
+The thresholds live in `rubric/sme_metrics.json`, so they can be tuned without
+code changes.
+
 - **Chain of thought:** the agent works through the metric's steps in order (for
-  consistency, for example: split the summary into claims, classify each as
-  supported, implied, unsupported or contradicted, check that implied facts are
-  flagged as implied) and records each step in `reasoning`.
+  consistency, for example: split the summary into claims, classify each,
+  check that implied facts are flagged as implied) and records each step in
+  `reasoning`.
 - **Tree of thought:** before deciding, it weighs at least two candidate scores,
   writes the case for and against each against the anchor wording, prunes the
   ones the evidence rules out, and records them in `candidates`, with
   `rationale` saying why the winner won.
 
 The self-check enforces this: every summary must have exactly the rubric's
-metrics, each with reasoning steps and at least two candidate scores (including
-the chosen one), and the verdict must match the rule. Use `--rubric` to point at
+metrics, each with findings whose labels, severities and quotes are valid,
+reasoning steps, at least two candidate scores (including the chosen one), and a
+score inside the range its findings allow. For consistency every sentence of the
+summary must be covered by a classified claim, and for relevance the key points
+must be listed. The verdict must match the rule. Use `--rubric` to point at
 a different rubric file.
 
 ## The report

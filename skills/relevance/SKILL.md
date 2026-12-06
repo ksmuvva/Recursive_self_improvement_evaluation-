@@ -1,18 +1,20 @@
 ---
 name: relevance
-description: Use to score a summary's Relevance (whether it selects and prioritises the most important content of the source) on the SME 1-5 rubric, reasoning step by step and weighing candidate scores before deciding.
+description: Use to score a summary's Relevance (selection and prioritisation of the source's important content) on the SME 1-5 rubric: list the source's key points, record covered, missing and peripheral content with quotes, apply the scoring rules, then decide.
 ---
 
 # Relevance (SME metric)
 
 Relevance is selection of important content from the source. It is one of the four SME metrics that end users score
-summaries on; the full rubric is in `rubric/sme_metrics.json`.
+summaries on. The SME wording below is fixed and quoted exactly; the rest of this skill
+says how to apply it so that the same summary gets the same score every time. The
+machine-readable version is in `rubric/sme_metrics.json`.
 
 ## Definition (SME criteria)
 
 Relevance(1-5): The facts included in the summary are the most relevant when judged against the original interview transcript. The summary prioritises key information and omits peripheral or low-value detail. This criterion assesses the selection and prioritisation of content, not whether the facts presented are correct.
 
-## Score anchors
+## Score anchors (SME)
 
 - **1 – Very poor:** The summary fails to capture the most relevant facts from the interview. Content selection is largely inappropriate or unfocused.
 - **2 – Poor:** The summary gives limited priority to the most relevant facts. Important points are missing, obscured, or outweighed by peripheral information.
@@ -22,54 +24,131 @@ Relevance(1-5): The facts included in the summary are the most relevant when jud
 
 Bands: Poor = 1–2, Fair = 3, Good = 4–5.
 
-## Scope
-
-Judge which content was selected and how it is prioritised. Do not penalise factual errors here (that is consistency), and do not judge writing quality.
-
 ## SME assessment steps
 
 1. Read the transcript document carefully and identify the main points it contains.
 2. Assess how well the summary covers the main points of the transcript, and how much irrelevant or redundant information it contains.
 3. Assign a score for relevance on a scale of 1 to 5 where 1 corresponds to "Very poor", 2 to "Poor", 3 to "Adequate", 4 to "Good", and 5 to "Very good".
 
+Do not penalise factual errors here; they belong to consistency.
+
+**Use of the source:** Required: key points come from the source.
+
+## How the score is computed
+
+Evidence first, score last. You record findings, each with exact quotes; the findings
+fix a range of allowed scores; then you weigh candidates inside that range and choose.
+Every point below 5 must be paid for by a recorded problem finding: if you cannot quote
+the problem, it does not lower the score. `submit_evaluation` checks all of this and
+rejects a score outside the range its findings allow.
+
+**Unit of evidence:** The source's key points (each covered, under-emphasised or missing) and the summary's low-value content (peripheral or redundant).
+
+### Finding labels
+
+| Label | Kind | Meaning | Summary quote | Source quote | Usual severity |
+| --- | --- | --- | --- | --- | --- |
+| `covered` | ok | A key point of the source that the summary includes with fitting prominence. | required | required | none |
+| `under_emphasised` | problem | A key point that is present but buried, vague or outweighed by less important content. | required | required | minor |
+| `missing` | problem | A key point of the source that the summary leaves out. | none | required | major |
+| `peripheral` | problem | Content in the summary that is low-value or peripheral given the source's main points. | required | optional | minor |
+| `redundant` | problem | The same content stated more than once in the summary. | required | none | minor |
+
+"required" means the self-check rejects the finding without that quote. Quotes are
+copied exactly from the text files; use "..." only to skip words inside one passage.
+
+At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
+
+### Severity
+
+- **minor:** A secondary point missing or under-emphasised, or a small amount of peripheral or repeated content (the 4 anchor: 'minor inclusion of less important detail').
+- **major:** A central point missing or obscured, or peripheral content that outweighs key content (the 3/2 anchors: 'key information under-emphasised', 'important points ... missing, obscured, or outweighed').
+- **critical:** The summary misses the main point(s) of the source or is largely unfocused (the 1 anchor).
+
+### Scoring rules
+
+| Findings (first matching row) | Allowed score | Why |
+| --- | --- | --- |
+| 1+ critical | 1 | A critical finding matches the Very poor (1) anchor. |
+| 2+ major | 2 | Two or more major problems match the Poor (2) anchor; if they dominate the summary, record a critical finding instead. |
+| 1+ major | 2 to 3 | One major problem: Adequate (3), or Poor (2) if it sits at the heart of the summary. |
+| 3+ minor | 3 to 4 | Several minor problems: Good (4) if they stay minor taken together, Adequate (3) if together they affect the reading. |
+| 1+ minor | 4 | One or two minor problems match the Good (4) anchor ('minor issues ... may be present'). |
+| otherwise | 5 | No problem found: the Very good (5) anchor applies. To score lower, record the finding that justifies it. |
+
+### Between two adjacent scores
+
+- **4 or 5:** 5 when every central point is covered with fitting prominence and nothing in the summary is peripheral or repeated. Any low-value detail or a missing secondary point is a minor finding, so 4.
+- **3 or 4:** 4 when all central points are there and only secondary things are off. 3 when a central point is under-emphasised or missing, or low-value content is noticeably mixed in.
+- **2 or 3:** 2 when more than one central point is missing or obscured, or peripheral content outweighs the key content.
+- **1 or 2:** 1 only when the summary misses what the source is mainly about; record that as one critical finding.
+
+### Do not penalise here
+
+- Factual errors in what the summary says: consistency. A key point that is included but stated wrongly is still covered for relevance.
+- Order or language: coherence and fluency.
+- Secondary points left out of a short summary when every central point is covered: record nothing for them.
+
+### Edge cases
+
+- Length: judge selection against what a summary of this length can hold. A short summary is not penalised for leaving out secondary points; it is penalised for spending words on low-value detail.
+- A caveat that changes the meaning of an outcome (e.g. 'subject to a grid capacity study') is a key point; leaving it out can be major.
+- Background that the source itself treats as minor (history, boilerplate, contact details) is peripheral if it takes space in the summary.
+- Restating the same fact in different words is redundant, not peripheral.
+
 ## How to score: chain of thought
 
-Work through these steps in order and write each one down as a line of
-`reasoning` in the score you submit. Quote the summary (and the source where it
-matters) instead of describing it.
+Work through these steps in order and write each one down as a line of `reasoning`,
+quoting the text instead of describing it.
 
-1. Read the source and list its main points, ranked by importance (what someone who did not read the source most needs to know). Keep the list short: usually 3 to 8 points.
-2. For each main point, mark it as covered, partly covered or missing in the summary, with the summary's words where covered.
-3. List everything in the summary that is peripheral, low-value or redundant, with the exact words.
-4. Check prioritisation: are the most important points given prominence (early, with enough space), or buried behind minor detail?
-5. Weigh the omissions against the peripheral content: which important points are missing, and how much space is spent on things that do not matter?
+1. **Key points first.** Before reading the summary, read the source and list its key points, each with a short source quote, marked central or secondary (SME step 1). Before reading the summary, list the source's key points: its purpose or main topic, its main findings or outcomes, decisions and actions, the numbers that matter, and conditions or caveats that change what the outcome means. Mark each central (a reader of the summary must know it) or secondary (useful, not essential). Typically 3-10 points; one line each, with a source quote.
+2. **Map the summary to them.** For each key point: `covered` (present with fitting prominence), `under_emphasised` (present but buried, vague or outweighed), or `missing` (SME step 2).
+3. **What else is in the summary?** For each part of the summary that matches no key point, decide whether it is useful context or `peripheral`. Flag the same content stated twice as `redundant`.
+4. **Length check.** Given the summary's length, was each missing point one it should have held? Drop secondary points a short summary could not hold; keep central ones.
+5. **Severity.** A central point missing or obscured, or peripheral content that outweighs key content, is major. Secondary gaps and small peripheral details are minor.
+6. **Range.** Count findings by severity and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
 
 Do not commit to the first score that comes to mind.
 
-1. **Branch.** Name at least two candidate scores that the evidence could
-   support, usually the two adjacent anchors your findings sit between.
-2. **Argue each branch.** For each candidate, write the case for it and the case
-   against it, using the evidence from your reasoning and the exact anchor
-   wording above.
-3. **Prune.** Drop any candidate whose anchor description contradicts something
-   you found. If a finding is doubtful, go back to the text and settle it
-   before choosing.
-4. **Decide.** Choose the candidate that best matches the anchor wording, and
-   state in one or two sentences why it beat the others.
+1. **Branch.** Name at least two candidate scores: the scores in the allowed range, plus
+   the nearest score outside it if you are unsure a finding is right.
+2. **Argue each branch.** For each candidate, write the case for and the case against,
+   citing your findings and the exact anchor wording.
+3. **Prune.** Drop candidates outside the allowed range. If you want to keep one, a
+   finding must be wrong: go back to the text, fix the finding (its label or severity),
+   and recount. Never move the score without changing the evidence.
+4. **Decide.** Choose the candidate whose anchor wording matches the findings most
+   literally, and say in `rationale` why it beat the others.
 
-Typical branches: all key points present but with some filler, 4 or 3? One key point missing, 3 or 2? Test each branch against the anchor: "important points are missing ... or outweighed" (2) versus "some key information may be under-emphasised" (3).
+Typical branches: 4 or 5 for a focused summary (any low-value detail makes it 4), and 3 or 4 when a central point is thin (if a reader would come away without that central point, it is under-emphasised and major, so 3).
+
+## Worked example
+
+Source key points (central unless marked): the pilot connected 120 households to a 400 kW array; it produced 520 MWh, 8% under forecast; households saved 14% (22% for low-income households); expansion to 300 households is planned, subject to a grid study; battery storage was postponed (secondary).
+
+Summary: "The Riverside pilot, launched in March after two years of council debate, connected 120 households. Households saved 14% on average. Expansion to 300 households is planned."
+
+- Findings:
+  - `covered`: "connected 120 households" (source: "connected 120 households to a shared 400 kW array").
+  - `covered`: "Households saved 14% on average".
+  - `missing`, major: the output result ("produced 520 MWh, about 8 percent below the forecast"), a central outcome.
+  - `under_emphasised`, minor: "Expansion to 300 households is planned" drops the grid-study condition.
+  - `peripheral`, minor: "after two years of council debate". (This is also unsupported by the source; that is recorded under consistency, not here.)
+- Counts: 1 major, 2 minor. The rule "One major problem" allows 2 to 3.
+- Tree of thought: 3 (mix of relevant and less relevant; key information under-emphasised) against 2 (important points missing). Only one central point is missing, so 3.
+- Score: **3**.
 
 ## What to submit for this metric
 
-In `scores`, one entry with:
+In `scores`, one entry, filled in this order:
 - `criterion`: `relevance`
-- `score`: 1–5
+- `findings`: every finding, with label, severity, quotes and a one-sentence note
 - `reasoning`: your chain-of-thought steps, in order
 - `candidates`: every score you considered, each with `case_for` and `case_against`
-  (the chosen score must be one of them)
+- `score`: 1–5, inside the range your findings allow
 - `rationale`: why the chosen score won, in one or two sentences
 
-Each problem you found also goes in `issues` (kind: omission (or redundancy for peripheral content)), with the
-exact words from the summary and, where relevant, from the source.
+Copy each problem a reader should act on into the run's `issues` too (kind:
+omission, under-emphasis, peripheral or redundancy), with the same quotes.

@@ -71,7 +71,9 @@ def test_refined_summary_is_checked_against_written_file(sample_dirs, tmp_path):
     c = ctx(sample_dirs, refine=True, workspace_root=tmp_path)
     assert any("was not found" in p for p in validate(r, c))
     (tmp_path / "output" / "refined").mkdir(parents=True)
-    (tmp_path / "output" / name).write_text("A fixed summary.")
+    # The refined run reuses Run1's evidence, so write Run1's text: its quotes must be found in it.
+    run1 = sample_dirs[1] / "solar_report_Run1_summary.txt"
+    (tmp_path / "output" / name).write_text(run1.read_text())
     assert validate(r, c) == []
 
 

@@ -28,7 +28,7 @@ class RunSettings:
     output_dir: Path = Path("output")
     state_dir: Path = Path(".rsi_state")  # the agent's memory between runs
     max_turns: int = 60
-    max_self_check_rounds: int = 3
+    max_self_check_rounds: int = 5
 
 
 @dataclass

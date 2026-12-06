@@ -20,7 +20,7 @@ from agents import FunctionToolResult, RunContextWrapper, ToolsToFinalOutputResu
 
 from .inventory import Inventory
 from .report import CriterionScore, EvaluationReport
-from .rubric import Rubric
+from .rubric import Metric, Rubric
 
 SUBMIT_TOOL_NAME = "submit_evaluation"
 
@@ -31,7 +31,7 @@ class EvalContext:
 
     inventory: Inventory
     rubric: Rubric | None = None
-    max_rounds: int = 3
+    max_rounds: int = 5
     refine: bool = False
     workspace_root: Path | None = None  # set once the sandbox exists
     attempts: int = 0
@@ -105,6 +105,8 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
                 if not 1 <= s.score <= 5:
                     problems.append(f"{where}: score for '{s.criterion}' is {s.score}; use 1 to 5.")
                 problems.extend(_reasoning_problems(where, s))
+                metric = ctx.rubric.metric(s.criterion) if ctx.rubric is not None else None
+                problems.extend(_finding_problems(where, s, metric, summary_text, source_text))
             if ctx.rubric is not None:
                 problems.extend(_rubric_problems(where, run.scores, run.verdict, ctx.rubric))
             for i, issue in enumerate(run.issues, 1):
@@ -181,6 +183,77 @@ def _reasoning_problems(where: str, s: CriterionScore) -> list[str]:
             problems.append(f"{label}: candidate {c.score} needs both a case for and a case against.")
     if not s.rationale.strip():
         problems.append(f"{label}: rationale is empty; say why the chosen score won.")
+    return problems
+
+
+MIN_SENTENCE_WORDS = 4
+
+
+def _sentences(text: str) -> list[str]:
+    """Split a summary into sentences and list items, for the every-claim check."""
+    out = []
+    for block in re.split(r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+", text):
+        for s in re.split(r"(?<=[.!?])\s+", block):
+            s = s.strip().lstrip("#-*• ").strip()
+            if len(s.split()) >= MIN_SENTENCE_WORDS:
+                out.append(s)
+    return out
+
+
+def _finding_problems(
+    where: str, s: CriterionScore, metric: Metric | None, summary_text: str, source_text: str | None
+) -> list[str]:
+    """Check the evidence behind one score, and that the score is one the evidence allows."""
+    problems = []
+    label = f"{where}: '{s.criterion}'"
+    for i, f in enumerate(s.findings, 1):
+        if f.summary_quote and not _quote_found(f.summary_quote, summary_text):
+            problems.append(f"{label} finding {i} summary_quote is not in the summary: "
+                            f"\"{f.summary_quote[:120]}\". Copy it exactly.")
+        if f.source_quote and not _quote_found(f.source_quote, source_text):
+            problems.append(f"{label} finding {i} source_quote is not in the source: "
+                            f"\"{f.source_quote[:120]}\". Copy it exactly.")
+    scoring = metric.scoring if metric is not None else None
+    if scoring is None:
+        return problems
+
+    valid = [lb.name for lb in scoring.labels]
+    pairs = []
+    for i, f in enumerate(s.findings, 1):
+        lb = scoring.label(f.label.strip().lower())
+        if lb is None:
+            problems.append(f"{label} finding {i} has label '{f.label}'; use one of: {', '.join(valid)}.")
+            continue
+        if lb.kind == "ok" and f.severity != "none":
+            problems.append(f"{label} finding {i} ('{lb.name}') is not a problem, so its severity must be none.")
+        if lb.kind == "problem" and f.severity == "none":
+            problems.append(f"{label} finding {i} ('{lb.name}') is a problem: give it a severity "
+                            f"(minor, major or critical).")
+        for field, rule in (("summary_quote", lb.summary_quote), ("source_quote", lb.source_quote)):
+            if rule == "required" and not (getattr(f, field) or "").strip():
+                problems.append(f"{label} finding {i} ('{lb.name}') needs a {field}.")
+        pairs.append((lb.name, f.severity))
+
+    if scoring.required_labels_any and not any(n in scoring.required_labels_any for n, _ in pairs):
+        problems.append(f"{label} has no findings of the kind this metric is built on "
+                        f"({', '.join(scoring.required_labels_any)}). {scoring.unit}")
+
+    if scoring.every_sentence_needs_finding:
+        quotes = [_normalise(f.summary_quote).strip(" .\"'") for f in s.findings if f.summary_quote]
+        for sentence in _sentences(summary_text):
+            sent = _normalise(sentence).strip(" .\"'")
+            if not any(q and (q in sent or sent in q) for q in quotes):
+                problems.append(f"{label}: no finding covers the sentence \"{sentence[:120]}\". "
+                                f"Classify every claim in the summary.")
+
+    (lo, hi), rule, counts = scoring.allowed_range(pairs)
+    if not lo <= s.score <= hi:
+        found = ", ".join(f"{int(counts[k])} {k}" for k in ("critical", "major", "minor") if counts[k])
+        allowed = str(lo) if lo == hi else f"{lo} to {hi}"
+        problems.append(
+            f"{label} is {s.score}, but its findings ({found or 'no problems'}) allow {allowed}: "
+            f"{rule.why if rule else ''} Change the score, or correct the findings if they are wrong."
+        )
     return problems
 
 

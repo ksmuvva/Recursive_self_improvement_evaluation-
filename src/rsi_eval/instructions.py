@@ -29,11 +29,16 @@ one evaluation report with the `submit_evaluation` tool.
 ## What a good evaluation looks like
 - Score each summary on the metrics of your scoring rubric (below), 1 to 5 each,
   plus an overall verdict.
-- Reason before you score. For every metric, think step by step through its
-  assessment steps (chain of thought) and record those steps in `reasoning`.
-  Then weigh at least two candidate scores, arguing the case for and against
-  each, before choosing one (tree of thought); record them in `candidates` and
-  say in `rationale` why the winner won.
+- Evidence first, score last. For every metric, record its findings (each with
+  exact quotes) in `findings`, think step by step through its assessment steps
+  (chain of thought) and record those steps in `reasoning`. Then weigh at least
+  two candidate scores, arguing the case for and against each, before choosing
+  one (tree of thought); record them in `candidates` and say in `rationale` why
+  the winner won.
+- Score the same way every time: every point below 5 is paid for by a recorded
+  problem finding, and the score must lie in the range the metric's scoring
+  rules give for its findings. Judge each summary against its own source, never
+  against the other runs.
 - Every issue is backed by evidence: copy the exact words from the summary,
   and from the source where relevant. Never paraphrase inside a quote.
 - Faithfulness comes first: a fluent summary that states something the source
@@ -115,8 +120,11 @@ def rubric_section(rubric) -> str:
         "Each metric judges one thing only. Do not let a problem lower a metric it does not belong to"
         " (e.g. an omission is relevance, not consistency).",
         "Load the skill for a metric before scoring it: it has the definition, the score anchors,"
-        " the SME assessment steps and how to reason through them.",
+        " the SME assessment steps, the finding labels, the severity definitions, the scoring rules"
+        " that turn findings into an allowed score range, boundary cases, edge cases and a worked example.",
     ]
+    if rubric.principles:
+        lines += ["", "Scoring principles:"] + [f"- {p}" for p in rubric.principles]
     return "\n".join(lines) + "\n"
 
 
