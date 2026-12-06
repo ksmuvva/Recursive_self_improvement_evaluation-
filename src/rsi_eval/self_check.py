@@ -17,10 +17,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from agents import FunctionToolResult, RunContextWrapper, ToolsToFinalOutputResult, function_tool
+from agents import (
+    FunctionToolResult,
+    RunContextWrapper,
+    ToolsToFinalOutputResult,
+    function_tool,
+)
 
+from .cases import is_metadata_field, split_sentences
 from .inventory import Inventory
-from .report import CriterionScore, EvaluationReport
+from .report import CriterionScore, EvaluationReport, unreliable_runs  # noqa: F401
 from .rubric import Metric, Rubric
 
 SUBMIT_TOOL_NAME = "submit_evaluation"
@@ -41,6 +47,13 @@ class EvalContext:
     unresolved: list[str] = field(default_factory=list)
     skills_dir: Path | None = None  # metric skills, read by tools that score
     scorer_model: Any = None  # model for tools that call a model to score (None = SDK default)
+    # Sources the input guard stopped before scoring: source -> (reason, its summaries)
+    not_evaluated: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
+
+    @property
+    def trusted(self) -> bool:
+        """True when every input was readable and the last submission passed every check."""
+        return not self.not_evaluated and not self.unresolved
 
 
 _TRANSLATE = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"',
@@ -194,13 +207,8 @@ MIN_SENTENCE_WORDS = 4
 
 def _sentences(text: str) -> list[str]:
     """Split a summary into sentences and list items, for the every-claim check."""
-    out = []
-    for block in re.split(r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+", text):
-        for s in re.split(r"(?<=[.!?])\s+", block):
-            s = s.strip().lstrip("#-*• ").strip()
-            if len(s.split()) >= MIN_SENTENCE_WORDS:
-                out.append(s)
-    return out
+    return [s for s in split_sentences(text)
+            if len(s.split()) >= MIN_SENTENCE_WORDS and not is_metadata_field(s)]
 
 
 def check_findings(
@@ -362,3 +370,4 @@ def finish_when_accepted(
     if any(r.tool.name == SUBMIT_TOOL_NAME for r in results) and ctx.context.accepted is not None:
         return ToolsToFinalOutputResult(is_final_output=True, final_output=ctx.context.accepted)
     return ToolsToFinalOutputResult(is_final_output=False)
+

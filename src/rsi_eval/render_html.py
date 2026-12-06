@@ -11,7 +11,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from html import escape
 
-from .report import CriterionScore, EvaluationReport, PairwiseComparison, RunEvaluation
+from .report import (
+    CriterionScore,
+    EvaluationReport,
+    PairwiseComparison,
+    RunEvaluation,
+    unreliable_runs,
+)
 from .rubric import Rubric
 
 BAND_CLASS = {"Poor": "poor", "Fair": "fair", "Good": "good"}
@@ -42,6 +48,8 @@ td.score { text-align: center; font-weight: 700; font-size: 17px; width: 90px; }
 .badge.pass { color: var(--good); background: var(--good-bg); }
 .badge.needs_improvement { color: var(--fair); background: var(--fair-bg); }
 .badge.fail { color: var(--poor); background: var(--poor-bg); }
+.badge.unreliable { color: #fff; background: var(--fair); }
+.alert { border-left: 5px solid var(--fair); background: var(--fair-bg); }
 .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .metric { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #fff; }
 .metric .big { font-size: 28px; font-weight: 700; } .metric .name { font-weight: 600; text-transform: capitalize; }
@@ -94,8 +102,12 @@ def _scores_by_name(run: RunEvaluation) -> dict[str, CriterionScore]:
     return {s.criterion.strip().lower(): s for s in run.scores}
 
 
-def _verdict(v: str) -> str:
-    return f'<span class="badge {_e(v)}">{_e(VERDICT_LABEL.get(v, v))}</span>'
+def _verdict(v: str, unreliable: bool = False) -> str:
+    badge = f'<span class="badge {_e(v)}">{_e(VERDICT_LABEL.get(v, v))}</span>'
+    if unreliable:
+        badge += (' <span class="badge unreliable" title="This report never passed the self-check: '
+                  'see the unresolved problems below">Unreliable</span>')
+    return badge
 
 
 def _score_cell(s: CriterionScore | None, rubric: Rubric | None) -> str:
@@ -106,7 +118,8 @@ def _score_cell(s: CriterionScore | None, rubric: Rubric | None) -> str:
             f"{s.score}</td>")
 
 
-def _overview(report: EvaluationReport, metrics: list[str], rubric: Rubric | None) -> str:
+def _overview(report: EvaluationReport, metrics: list[str], rubric: Rubric | None,
+              unreliable: set[tuple[str, str]]) -> str:
     head = "".join(f"<th>{_e(m.capitalize())}</th>" for m in metrics)
     rows = []
     for ev in report.evaluations:
@@ -115,7 +128,8 @@ def _overview(report: EvaluationReport, metrics: list[str], rubric: Rubric | Non
             cells = "".join(_score_cell(by.get(m), rubric) for m in metrics)
             run_label = f"Run{run.run}" if run.run is not None else "–"
             rows.append(f"<tr><td>{_e(ev.source_file)}</td><td>{_e(run.summary_file)}</td><td>{_e(run_label)}</td>"
-                        f"{cells}<td>{_verdict(run.verdict)}</td><td>{len(run.issues)}</td></tr>")
+                        f"{cells}<td>{_verdict(run.verdict, (ev.source_file, run.summary_file) in unreliable)}</td>"
+                        f"<td>{len(run.issues)}</td></tr>")
     return (f"<table><thead><tr><th>Source</th><th>Summary</th><th>Run</th>{head}<th>Verdict</th>"
             f"<th>Issues</th></tr></thead><tbody>{''.join(rows)}</tbody></table>")
 
@@ -153,10 +167,10 @@ def _metric_card(s: CriterionScore, rubric: Rubric | None) -> str:
     return "".join(parts)
 
 
-def _run_section(run: RunEvaluation, metrics: list[str], rubric: Rubric | None) -> str:
+def _run_section(run: RunEvaluation, metrics: list[str], rubric: Rubric | None, unreliable: bool = False) -> str:
     by = _scores_by_name(run)
     cards = "".join(_metric_card(by[m], rubric) for m in metrics if m in by)
-    out = [f'<div class="card"><h3>{_e(run.summary_file)} {_verdict(run.verdict)}</h3>',
+    out = [f'<div class="card"><h3>{_e(run.summary_file)} {_verdict(run.verdict, unreliable)}</h3>',
            f'<div class="metrics">{cards}</div>']
     if run.issues:
         items = []
@@ -201,12 +215,14 @@ def render_html(
     *,
     attempts: int | None = None,
     unresolved: list[str] | None = None,
+    not_evaluated: dict[str, tuple[str, list[str]]] | None = None,
     title: str = "Summary evaluation report",
     generated_at: str | None = None,
 ) -> str:
     metrics = _metric_order(report, rubric)
     runs = [run for ev in report.evaluations for run in ev.runs]
     counts = {v: sum(r.verdict == v for r in runs) for v in VERDICT_LABEL}
+    unreliable = unreliable_runs(report, unresolved or [])
     stamp = generated_at or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     body = [f"<h1>{_e(title)}</h1>",
@@ -219,7 +235,16 @@ def render_html(
     body.append('<div class="stats">' + "".join(f'<div class="stat"><b>{n}</b>{_e(k)}</div>' for k, n in stats)
                 + "</div>")
 
-    body.append("<h2>All scores</h2>" + _overview(report, metrics, rubric))
+    if unreliable:
+        body.append('<div class="card alert"><b>Incomplete evaluation.</b> The report never passed the '
+                    f"self-check, so {len(unreliable)} verdict(s) marked Unreliable rest on evidence that "
+                    "failed the checks. See the unresolved problems at the end.</div>")
+    if not_evaluated:
+        items = "".join(f"<li><b>{_e(src)}</b>: {_e(why)}. Summaries not scored: "
+                        f"{_e(', '.join(sums) or 'none')}.</li>" for src, (why, sums) in not_evaluated.items())
+        body.append('<div class="card alert"><b>Not evaluated: the source looks unreadable.</b>'
+                    f"<ul class=tight>{items}</ul></div>")
+    body.append("<h2>All scores</h2>" + _overview(report, metrics, rubric, unreliable))
     for ev in report.evaluations:
         body.append(f"<h2>{_e(ev.source_file)}</h2>")
         if len(ev.runs) > 1:
@@ -227,7 +252,8 @@ def render_html(
         if ev.trend:
             body.append(f'<p><b>Trend across runs:</b> {_e(ev.trend)}</p>')
         body += [_comparison(c) for c in ev.comparisons]
-        body += [_run_section(run, metrics, rubric) for run in ev.runs]
+        body += [_run_section(run, metrics, rubric, (ev.source_file, run.summary_file) in unreliable)
+                 for run in ev.runs]
 
     if report.unmatched_sources or report.unmatched_summaries:
         items = [f"<li>Source with no summary: {_e(s)}</li>" for s in report.unmatched_sources]

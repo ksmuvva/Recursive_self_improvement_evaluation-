@@ -79,15 +79,43 @@ def _bare(number: str) -> str:
     return number.rstrip("%")
 
 
+# Where one unit ends: a blank line, a list item, a heading, or a new line that starts a
+# "Label: value" field (structured JSON renders that way). A plain line break inside a
+# paragraph (hard-wrapped PDF text) is not a boundary.
+_BLOCK_BREAK = re.compile(
+    r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+|\n(?=#)|\n(?=[A-Z][\w'()/ -]{0,40}:\s)"
+)
+# A sentence ends at . ! ? or at a closing citation bracket such as "[AIR Question 36-40]".
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9\"'(“‘])")
+
+
 def split_sentences(text: str) -> list[str]:
-    """Sentences and list items, in order. Headings and very short fragments are kept."""
+    """Sentences, list items and labelled fields, in order. Headings and short fragments are kept."""
     out = []
-    for block in re.split(r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+|\n(?=#)", text or ""):
-        for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", block):
+    for block in _BLOCK_BREAK.split(text or ""):
+        for s in _SENTENCE_BREAK.split(block):
             s = re.sub(r"\s+", " ", s).strip().lstrip("#-*• ").strip()
             if s:
                 out.append(s)
     return out
+
+
+_FIELD = re.compile(r"^[A-Z][\w'()/ -]{0,40}:\s*(?P<value>\S.*)$")
+MAX_FIELD_WORDS = 6
+
+
+def is_metadata_field(unit: str) -> bool:
+    """A short "Label: value" record such as "Interview id: Synth2026" or "Age: 28".
+
+    Ids, names, dates and file names are record-keeping, not statements about what
+    the source says, so they need no consistency finding of their own. A field that
+    holds a sentence ("Summary: The Applicant said ...") or a citation is a claim.
+    """
+    m = _FIELD.match(unit.strip())
+    if not m:
+        return False
+    value = m.group("value")
+    return len(value.split()) <= MAX_FIELD_WORDS and "[" not in value and not re.search(r"[.!?]\s+\S", value)
 
 
 def coverage(part: set[str], whole: set[str]) -> float:
@@ -141,8 +169,10 @@ def find_cases(inv: Inventory) -> CaseList:
 
     for src in inv.sources:
         case = Case(source_file=src.rel, source_words=src_words[src.rel], readable=not src.error)
-        if src.error:
-            case.warnings.append(f"Source could not be read ({src.error}); it cannot be evaluated.")
+        if src.rel in inv.unreadable_sources:
+            case.readable = False
+            case.warnings.append(f"SOURCE LOOKS UNREADABLE: {inv.unreadable_sources[src.rel]}. "
+                                 "Do not score its summaries; say so in your report.")
         for rel in inv.suggested_pairs.get(src.rel, []):
             summ = by_rel[rel]
             toks = content_tokens(summ.text or "")

@@ -97,6 +97,8 @@ async def test_agent_revises_until_self_check_passes(mode, sample_dirs, tmp_path
     assert "consistency: 2/5 (Poor)" in md and "Scores considered" in md
     lessons = (tmp_path / "state" / "lessons.jsonl").read_text().splitlines()
     assert json.loads(lessons[0])["lessons"] == ["Check numeric claims against the source first."]
+    assert json.loads(lessons[0])["trusted"] is True
+    assert saved["status"] == "complete" and saved["unreliable_runs"] == [] and saved["not_evaluated"] == []
 
 
 async def test_local_mode_tools_work_on_the_workspace(sample_dirs, tmp_path, monkeypatch):

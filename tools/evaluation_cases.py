@@ -26,11 +26,12 @@ import json
 from agents import RunContextWrapper, function_tool
 
 from rsi_eval.cases import find_cases, load_summary_text, open_case
+from rsi_eval.inventory import source_problem
 from rsi_eval.report import Finding
 from rsi_eval.scorer import score_summary as run_scorer
 from rsi_eval.self_check import EvalContext, check_findings, describe_range
 
-MAX_SOURCE_SENTENCES = 300
+MAX_SOURCE_SENTENCES = 1500  # a 125-question interview is about 430 units: show it all
 MAX_SENTENCE_CHARS = 400
 
 
@@ -106,6 +107,10 @@ async def score_summary(
     summary_text = load_summary_text(state.inventory, summary_file, state.workspace_root)
     if summary_text is None:
         return f"Unknown or unreadable summary '{summary_file}'."
+    problem = source_problem(source_text, [summary_text])
+    if problem:  # scoring would judge every sentence against the wrong text
+        return (f"Not scored: the source '{source_file}' looks unreadable: {problem}. "
+                "Report this instead of scoring.")
     wanted = metrics or state.rubric.metric_names
     chosen = [state.rubric.metric(m) for m in wanted]
     unknown = [m for m, metric in zip(wanted, chosen) if metric is None]

@@ -38,12 +38,26 @@ class Inventory:
     suggested_pairs: dict[str, list[str]] = field(default_factory=dict)
     unmatched_summaries: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)  # unsupported formats
+    # source rel -> why its text cannot be what the summaries were written from
+    unreadable_sources: dict[str, str] = field(default_factory=dict)
 
     def source_text(self, rel: str) -> str | None:
         return next((s.text for s in self.sources if s.rel == rel), None)
 
     def summary_text(self, rel: str) -> str | None:
         return next((s.text for s in self.summaries if s.rel == rel), None)
+
+    def excluding(self, sources: set[str]) -> Inventory:
+        """A copy without these sources and the summaries paired with them."""
+        dropped = {s for src in sources for s in self.suggested_pairs.get(src, [])}
+        return Inventory(
+            sources=[s for s in self.sources if s.rel not in sources],
+            summaries=[s for s in self.summaries if s.rel not in dropped],
+            suggested_pairs={k: v for k, v in self.suggested_pairs.items() if k not in sources},
+            unmatched_summaries=list(self.unmatched_summaries),
+            skipped=list(self.skipped),
+            unreadable_sources={},
+        )
 
     def to_json(self) -> dict:
         return {
@@ -114,7 +128,40 @@ def build_inventory(source_dir: Path, summary_dir: Path) -> Inventory:
         _load(p, summary_dir, SummaryFile, run=parse_run(p.stem)) for p in sum_paths
     ]
     _suggest_pairs(inv)
+    for src in inv.sources:
+        summaries = [inv.summary_text(rel) or "" for rel in inv.suggested_pairs.get(src.rel, [])]
+        if not summaries:
+            continue  # nothing would be scored against it
+        problem = source_problem(src.text, summaries, src.error)
+        if problem:
+            inv.unreadable_sources[src.rel] = problem
     return inv
+
+
+# --- input guard --------------------------------------------------------------------
+# A summary is written from its source, so a source that yields only a handful of
+# words, or far fewer words than its own summary, was not read properly (a metadata
+# field taken for the document, a scanned PDF, a wrong file). Scoring it would judge
+# every summary sentence "unsupported", so it is stopped here, before any model call.
+
+MIN_SOURCE_WORDS = 40
+MIN_SOURCE_TO_SUMMARY = 0.5  # the source must have at least half the words of its longest summary
+
+
+def source_problem(source_text: str | None, summary_texts: list[str], error: str | None = None) -> str | None:
+    """Why this source's extracted text cannot be the document its summaries came from, or None."""
+    if error:
+        return f"it could not be read ({error})"
+    n = len((source_text or "").split())
+    if n < MIN_SOURCE_WORDS:
+        shown = " ".join((source_text or "").split()[:8])
+        return (f"only {n} word(s) were extracted (\"{shown}\"), fewer than the {MIN_SOURCE_WORDS} "
+                f"a source needs")
+    longest = max((len(t.split()) for t in summary_texts), default=0)
+    if longest and n < MIN_SOURCE_TO_SUMMARY * longest:
+        return (f"only {n} words were extracted, but its summary has {longest}; a source should be "
+                f"longer than its summary")
+    return None
 
 
 def _suggest_pairs(inv: Inventory) -> None:
