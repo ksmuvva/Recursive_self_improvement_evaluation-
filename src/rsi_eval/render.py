@@ -58,6 +58,42 @@ def citation_markdown(results: list) -> list[str]:
     return lines
 
 
+def consistency_markdown(results: list) -> list[str]:
+    """Citation consistency across runs: the figure per source and every row that is not consistent."""
+    if not results:
+        return []
+    from .citation_consistency import VERDICT_LABEL as LABEL
+
+    lines = ["## Citation consistency across runs", "",
+             "The runs of each source are compared with each other only, not with the source.", "",
+             "| Source | Runs | Citation consistency | Consistent | Partly | Inconsistent | Only in some runs |",
+             "|---|---|---|---|---|---|---|"]
+    for r in results:
+        v = r.by_verdict
+        lines.append(f"| {_cell(r.source_file)} | {' vs '.join(r.runs)} | {_pct(r.consistency)} | "
+                     f"{v['consistent']} | {v['partly_consistent']} | {v['inconsistent']} | {v['only_in_some_runs']} |")
+    lines.append("")
+    for r in results:
+        lines += [f"### {r.source_file}: {' vs '.join(r.runs)}", ""]
+        if r.page:
+            lines += [f"Full table: `output/{r.page}`", ""]
+        if r.overall:
+            lines += [f"**Citations across runs:** {r.overall}", ""]
+        if r.how_different:
+            lines += [f"**How different the runs are:** {r.how_different}", ""]
+        for row in r.rows:
+            if row.verdict in ("consistent", "uncited"):
+                continue
+            cites = "; ".join(f"{c.run}: {c.citations or '(none)'}" for c in row.cells)
+            lines.append(f"- **{LABEL.get(row.verdict, row.verdict)}**: {_cell(row.statement)} ({_cell(cites)})")
+            if row.difference:
+                lines.append(f"  - {_cell(row.difference)}")
+        if r.errors:
+            lines += ["", "Errors:"] + [f"- {_cell(e)}" for e in r.errors]
+        lines.append("")
+    return lines
+
+
 def _verdict(verdict: str, unreliable: bool) -> str:
     return f"{verdict} (unreliable)" if unreliable else verdict
 
@@ -149,6 +185,7 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
             lines.append("")
 
     lines += citation_markdown(list(ctx.citation_results.values()))
+    lines += consistency_markdown(list(ctx.consistency_results.values()))
 
     if report.unmatched_sources or report.unmatched_summaries:
         lines += ["## Unmatched files", ""]

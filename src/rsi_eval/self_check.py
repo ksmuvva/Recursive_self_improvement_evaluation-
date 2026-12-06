@@ -53,6 +53,10 @@ class EvalContext:
     citation_judge: Any = None
     citations_required: bool = False  # the citation_precision tool is loaded
     citation_results: dict[tuple[str, str], Any] = field(default_factory=dict)
+    # Citation consistency (tool three): the judging model and the results per source
+    consistency_judge: Any = None
+    consistency_required: bool = False  # the citation_consistency tool is loaded
+    consistency_results: dict[str, Any] = field(default_factory=dict)
     # Sources the input guard stopped before scoring: source -> (reason, its summaries)
     not_evaluated: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
 
@@ -174,6 +178,15 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
                 if key not in ctx.citation_results and has_citations(text, ctx.citation_config):
                     problems.append(f"{ev.source_file} / {run.summary_file}: it has citations but they were "
                                     "not checked. Run citation_precision on it.")
+
+    if ctx.consistency_required:
+        for ev in report.evaluations:
+            texts = [inv.summary_text(r.summary_file) for r in ev.runs]
+            readable = [t for t in texts if t]
+            cited = any(has_citations(t, ctx.citation_config) for t in readable)
+            if len(readable) >= 2 and cited and ev.source_file not in ctx.consistency_results:
+                problems.append(f"{ev.source_file}: it has {len(readable)} runs but their citations were not "
+                                "compared. Run citation_consistency on it.")
 
     for name in sorted(source_names - seen_sources - set(report.unmatched_sources)):
         problems.append(f"Source '{name}' is neither evaluated nor listed in unmatched_sources.")

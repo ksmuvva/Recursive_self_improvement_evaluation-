@@ -240,6 +240,24 @@ def _citations_section(results: list) -> str:
     return "".join(out)
 
 
+def _consistency_section(results: list) -> str:
+    """Citation consistency across runs: the figure per source, then the spreadsheet-style table."""
+    from .citation_consistency import GRID_CSS, grid_table, summary_tiles
+
+    out = ["<h2>Citation consistency across runs</h2>",
+           '<p class="muted">The runs of each source are compared with each other only, not with the source.</p>',
+           f"<style>{GRID_CSS}</style>"]
+    for r in results:
+        page = f' · full table: <a href="{_e(r.page)}">{_e(r.page)}</a>' if r.page else ""
+        out.append(f'<div class="card"><h3>{_e(r.source_file)}: {_e(" vs ".join(r.runs))}</h3>'
+                   f'<div class="muted">{_e(", ".join(r.summary_files))}{page}</div>{summary_tiles(r)}'
+                   + (f"<p><b>Citations across runs:</b> {_e(r.overall)}</p>" if r.overall else "")
+                   + (f"<p><b>How different the runs are:</b> {_e(r.how_different)}</p>" if r.how_different else "")
+                   + (f"<p><b>Errors:</b> {_e('; '.join(r.errors))}</p>" if r.errors else "")
+                   + grid_table(r) + "</div>")
+    return "".join(out)
+
+
 def _comparison(c: PairwiseComparison) -> str:
     def items(title, values):
         return (f"<p><b>{_e(title)}</b></p><ul class=tight>{''.join(f'<li>{_e(v)}</li>' for v in values)}</ul>"
@@ -271,6 +289,7 @@ def render_html(
     unresolved: list[str] | None = None,
     not_evaluated: dict[str, tuple[str, list[str]]] | None = None,
     citations: list | None = None,
+    consistency: list | None = None,
     title: str = "Summary evaluation report",
     generated_at: str | None = None,
 ) -> str:
@@ -312,6 +331,8 @@ def render_html(
 
     if citations:
         body.append(_citations_section(citations))
+    if consistency:
+        body.append(_consistency_section(consistency))
 
     if report.unmatched_sources or report.unmatched_summaries:
         items = [f"<li>Source with no summary: {_e(s)}</li>" for s in report.unmatched_sources]

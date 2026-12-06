@@ -231,6 +231,38 @@ The judge's prompt is not optimised automatically. A DSPy optimiser needs
 examples where a person has marked whether each citation is right. With about
 20 to 30 such examples the same program can be optimised.
 
+## Tool three: citation consistency
+
+When one source has two or more summaries (Run1, Run2, Run3, ...),
+`citation_consistency` (`tools/citation_consistency.py`) compares how the runs
+cite the same statements. The runs are compared **with each other only, never
+with the source**; tool two is the one that checks citations against the source.
+
+1. **Code** numbers each run's lines (`Run1-L1`, `Run2-L4`, ...) and leaves out
+   short metadata fields such as `Name: ...`.
+2. **A model** does the comparison in one DSPy call
+   (`src/rsi_eval/citation_consistency.py`, `ChainOfThought`, high reasoning
+   effort). It lines the runs up statement by statement, even when they are
+   worded, split or merged differently, and judges each row's citations by
+   meaning, not only by their numbers. The verdict is *consistent*, *partly
+   consistent* (one citation is wider, narrower, or adds or drops a reference),
+   *inconsistent* (different evidence for the same statement), *only in some
+   runs* or *uncited*. It also says, overall, how consistent the citations are and
+   how different the runs are.
+3. **Code** puts each run's exact text back into the rows from the line ids,
+   adds any line the model did not place as a *not placed* row (nothing is
+   dropped silently), and counts **citation consistency**: consistent rows out
+   of rows that are consistent, partly consistent or inconsistent.
+
+The result is a spreadsheet-style HTML table (column letters, row numbers, a
+sticky header; per run a text column and a citation column; then the verdict
+and the difference), written to
+`output/citation_consistency_<source>_run1_run2.html`, with as many runs in the
+name as there are. The same table is in the run's HTML report, and the Markdown
+and JSON reports list the rows that are not consistent. The self-check asks the
+agent to run the tool on every source with two or more runs that have citations.
+It uses the same model and reasoning options as tool two.
+
 ## HTML report
 
 Every run writes `output/evaluation_<time>.html`: one self-contained page (no
@@ -301,6 +333,7 @@ src/rsi_eval/
   scorer.py        tool one's model scoring: one call per metric, following its skill, checked by code
   citations.py     tool two's exact parts: find, expand and fetch citations, count precision
   citation_judge.py tool two's model part: the DSPy citation check
+  citation_consistency.py tool three: the DSPy run-vs-run comparison and its HTML table
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
   render_html.py   HTML report
@@ -308,7 +341,7 @@ src/rsi_eval/
 rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule;
                    citations.json: the citation format tool two reads
 tools/             evaluation_cases.py (tool one), citation_precision.py (tool two),
-                   html_report.py; add your own tools here
+                   citation_consistency.py (tool three), html_report.py; add your own tools here
 skills/            one skill per SME metric
 examples/sample/   two sources, three summaries (Run2 of the solar report has errors)
 tests/             offline tests, including a full agent run with a scripted model

@@ -57,19 +57,26 @@ def build_manifest(inv: Inventory, settings: RunSettings, with_memory: bool):
 
 
 def _set_up_citations(context: EvalContext, options: AgentOptions) -> None:
-    """Load the citation format, and the judging model if the citation_precision tool is in use."""
+    """Load the citation format, and the judging model for the citation tools that are in use."""
     from .discovery import load_tools
 
     context.citation_config = load_citation_config(options.citations_path)
     names = {t.name for t in load_tools(options.tools_dir)} | {t.name for t in options.extra_tools}
     context.citations_required = context.citation_config is not None and "citation_precision" in names
+    context.consistency_required = "citation_consistency" in names
+    if not (context.citations_required or context.consistency_required):
+        return
+    from agents.models import get_default_model
+
+    from .citation_consistency import DSPyConsistencyJudge
+    from .citation_judge import DSPyCitationJudge, make_lm
+
+    model = options.citation_model or (options.model if isinstance(options.model, str) else None)
+    lm = make_lm(model or get_default_model(), options.citation_reasoning)
     if context.citations_required and context.citation_judge is None:
-        from agents.models import get_default_model
-
-        from .citation_judge import DSPyCitationJudge
-
-        model = options.citation_model or (options.model if isinstance(options.model, str) else None)
-        context.citation_judge = DSPyCitationJudge(model or get_default_model(), options.citation_reasoning)
+        context.citation_judge = DSPyCitationJudge("", lm=lm)
+    if context.consistency_required and context.consistency_judge is None:
+        context.consistency_judge = DSPyConsistencyJudge(lm)
 
 
 def unreadable_message(not_evaluated: dict[str, tuple[str, list[str]]]) -> str:
@@ -197,6 +204,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
         "not_evaluated": [{"source_file": s, "reason": why, "summaries": sums}
                           for s, (why, sums) in ctx.not_evaluated.items()],
         "citation_precision": [r.model_dump() for r in ctx.citation_results.values()],
+        "citation_consistency": [r.model_dump() for r in ctx.consistency_results.values()],
         "self_check": {
             "attempts": ctx.attempts,
             "problems_per_attempt": ctx.history,
@@ -211,7 +219,8 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
     html_path = out / f"evaluation_{stamp}.html"
     html_path.write_text(
         render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved,
-                    not_evaluated=ctx.not_evaluated, citations=list(ctx.citation_results.values())),
+                    not_evaluated=ctx.not_evaluated, citations=list(ctx.citation_results.values()),
+                    consistency=list(ctx.consistency_results.values())),
         encoding="utf-8")
 
     # Keep every run's lessons and self-check history: the raw material for
