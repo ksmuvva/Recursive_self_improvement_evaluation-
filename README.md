@@ -20,7 +20,7 @@ export OPENAI_API_KEY=sk-...
 uv run rsi-eval --source examples/sample/sources --summaries examples/sample/summaries
 ```
 
-Reports are written to `output/` as JSON and Markdown.
+Reports are written to `output/` as HTML, JSON and Markdown.
 
 | Option | What it does |
 | --- | --- |
@@ -196,6 +196,17 @@ decides to; they are not fixed steps.
 `score_summary` uses the same model as the agent (`--model`), and reads the
 skills from `--skills`.
 
+## HTML report
+
+Every run writes `output/evaluation_<time>.html`: one self-contained page (no
+scripts, no internet needed) that shows every metric score for every summary.
+It has an overview grid coloured by band, a metric-by-run table for sources with
+several runs, and per run each metric's score, rationale, evidence, reasoning and
+the scores considered. It also has issues, run comparisons and the self-check
+record. The agent can also write a page itself at any point with the
+`write_html_report` tool (`tools/html_report.py`); pages it writes are copied to
+`output/`.
+
 ## Adding tools
 
 Put a Python file in `tools/` and every Agents SDK tool defined
@@ -255,9 +266,10 @@ src/rsi_eval/
   scorer.py        tool one's model scoring: one call per metric, following its skill, checked by code
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
+  render_html.py   HTML report
   cli.py           rsi-eval command
 rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule
-tools/             evaluation_cases.py (tool one); add your own tools here
+tools/             evaluation_cases.py (tool one), html_report.py; add your own tools here
 skills/            one skill per SME metric
 examples/sample/   two sources, three summaries (Run2 of the solar report has errors)
 tests/             offline tests, including a full agent run with a scripted model

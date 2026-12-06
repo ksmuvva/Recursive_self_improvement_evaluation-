@@ -15,6 +15,7 @@ from agents.run import RunConfig
 from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve_mode
 from .inventory import Inventory, build_inventory
 from .render import render_markdown
+from .render_html import render_html
 from .report import EvaluationReport
 from .rubric import load_rubric
 from .self_check import EvalContext
@@ -38,6 +39,7 @@ class RunOutcome:
     report_md: Path
     attempts: int
     unresolved: list[str]
+    report_html: Path | None = None
 
 
 def build_manifest(inv: Inventory, settings: RunSettings, with_memory: bool):
@@ -136,6 +138,9 @@ async def _run_sandbox(
 
 
 def _collect(workspace: Path, settings: RunSettings, keep_memory: bool) -> None:
+    settings.output_dir.mkdir(parents=True, exist_ok=True)
+    for page in (workspace / "output").glob("*.html"):  # pages the agent wrote with write_html_report
+        shutil.copy2(page, settings.output_dir / page.name)
     refined = workspace / "output" / "refined"
     if refined.is_dir() and any(refined.iterdir()):
         shutil.copytree(refined, settings.output_dir / "refined", dirs_exist_ok=True)
@@ -161,6 +166,9 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
     md_path = out / f"evaluation_{stamp}.md"
     json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     md_path.write_text(render_markdown(report, ctx), encoding="utf-8")
+    html_path = out / f"evaluation_{stamp}.html"
+    html_path.write_text(
+        render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved), encoding="utf-8")
 
     # Keep every run's lessons and self-check history: the raw material for
     # phase two (tuning the evaluator against labelled examples).
@@ -170,7 +178,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
                              "self_check_attempts": ctx.attempts,
                              "unresolved": ctx.unresolved}) + "\n")
 
-    return RunOutcome(report, json_path, md_path, ctx.attempts, ctx.unresolved)
+    return RunOutcome(report, json_path, md_path, ctx.attempts, ctx.unresolved, html_path)
 
 
 __all__ = ["RunSettings", "RunOutcome", "run_evaluation", "build_manifest"]

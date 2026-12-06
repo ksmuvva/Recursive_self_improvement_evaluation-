@@ -150,6 +150,7 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
         ("open_evaluation_case", {"source_file": "solar_report.md", "summary_files": None}),
         ("allowed_score_range", {"criterion": "consistency", "source_file": "solar_report.md",
                                  "summary_file": "solar_report_Run2_summary.txt", "findings": findings}),
+        ("write_html_report", {"report": good_report().model_dump(), "file_name": "draft"}),
         submit(good_report()),
     ])
     use_model(monkeypatch, model)
@@ -165,3 +166,6 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
     assert "2 runs: compare them" in transcript
     assert "A1: The Riverside solar pilot linked 120 households" in transcript
     assert "Allowed score for consistency: 1 to 2." in transcript
+    # The agent's HTML page is copied out, and the final report is written as HTML too.
+    assert (tmp_path / "out" / "draft.html").read_text().startswith("<!DOCTYPE html>")
+    assert outcome.report_html.read_text().count('class="score') >= 12
