@@ -59,17 +59,20 @@ class CheckCitation(dspy.Signature):
         desc="One plain sentence for the report naming what is wrong with the citation; empty if accurate")
 
 
+def make_lm(model: str, reasoning_effort: str | None = DEFAULT_REASONING_EFFORT, **lm_kwargs: Any) -> dspy.LM:
+    """A DSPy language model for an OpenAI model name, with the given reasoning effort."""
+    name = model if "/" in model else f"openai/{model}"
+    if reasoning_effort:
+        lm_kwargs["reasoning_effort"] = reasoning_effort
+    return dspy.LM(name, **lm_kwargs)
+
+
 class DSPyCitationJudge:
     """Judges one claim at a time with ``dspy.ChainOfThought(CheckCitation)``."""
 
     def __init__(self, model: str, reasoning_effort: str | None = DEFAULT_REASONING_EFFORT,
                  lm: Any = None, **lm_kwargs: Any):
-        if lm is None:
-            name = model if "/" in model else f"openai/{model}"
-            if reasoning_effort:
-                lm_kwargs["reasoning_effort"] = reasoning_effort
-            lm = dspy.LM(name, **lm_kwargs)
-        self.lm = lm
+        self.lm = lm if lm is not None else make_lm(model, reasoning_effort, **lm_kwargs)
         # An explicit written reasoning field (not only the model's hidden reasoning),
         # so the report can show how each verdict was reached.
         self.program = dspy.ChainOfThought(
