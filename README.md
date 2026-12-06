@@ -30,6 +30,7 @@ Reports are written to `output/` as JSON and Markdown.
 | `--model` | Model name (default: the Agents SDK default) |
 | `--state` | Where the agent keeps its memory between runs (default `.rsi_state/`) |
 | `--no-memory` | Run without reading or updating memory |
+| `--mode` | `auto` (default), `sandbox` or `local`; see below |
 | `--tools`, `--skills` | Tool and skill folders (default `tools/`, `skills/`) |
 | `--max-turns`, `--max-self-check-rounds` | Limits on how long the agent may work |
 
@@ -64,9 +65,24 @@ override it, and files with no match are reported.
                  └──────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Each run uses a fresh local sandbox workspace (the SDK's `SandboxAgent` with the
-`UnixLocalSandboxClient`), so the agent can read and work through files freely
-without touching your originals.
+Each run uses a fresh temporary workspace, so the agent can work through files
+freely without touching your originals.
+
+### Two ways to run the same agent: Windows, Mac and Linux
+
+The agent detects the operating system and picks how it runs. It is the same
+agent either way: same goal, workspace layout, tools, skills and self-check.
+
+| | `sandbox` (default on Mac and Linux) | `local` (default on Windows) |
+| --- | --- | --- |
+| SDK class | `SandboxAgent` with `UnixLocalSandboxClient` | plain `Agent` |
+| Workspace access | shell and filesystem in a temporary folder | `list_files`, `read_file`, `write_file`, limited to a temporary folder; writes only under `output/` |
+| Skills | SDK Skills capability | the skill list is in the instructions; `load_skill` loads one |
+| Memory across runs | SDK `Memory` (`.rsi_state/memories/`) | recent lessons from `.rsi_state/lessons.jsonl` in the instructions |
+
+The SDK's local sandbox needs Unix-only parts of Python, so it cannot run on
+Windows; local mode never imports them. Force either mode with
+`--mode sandbox` or `--mode local` (for example, local mode on a Mac).
 
 ### Where the recursive self-improvement happens
 
@@ -80,11 +96,11 @@ without touching your originals.
    only way to finish is a submission that passes (or reaching
    `--max-self-check-rounds`, in which case the leftover problems are shown in
    the report).
-2. **Across runs: memory.** The SDK's sandbox `Memory` capability turns each
-   run into lessons (mistakes caught, recurring summary weaknesses, quirks in
-   your files) and shows them to the agent at the start of the next run. Memory
-   lives in `.rsi_state/memories/`. The agent's own `lessons` and the self-check
-   history of every run are also appended to `.rsi_state/lessons.jsonl`.
+2. **Across runs: memory.** Every run's `lessons` and self-check history are
+   appended to `.rsi_state/lessons.jsonl`. In sandbox mode the SDK's `Memory`
+   capability also turns each run into consolidated memory
+   (`.rsi_state/memories/`) shown to the agent next time; in local mode the most
+   recent lessons from `lessons.jsonl` are shown instead.
 3. **Summaries (optional, `--refine`).** The agent writes an improved summary as
    the next run (e.g. `contract_Run3_summary.md` in `output/refined/`) and
    evaluates it too.
@@ -139,13 +155,16 @@ description: Use when checking whether every claim in a summary is supported by 
 1. Split the summary into single claims...
 ```
 
-The agent sees the list of skills and loads one only when it decides to use it.
+The agent sees the list of skills and loads one only when it decides to use it
+(through the SDK in sandbox mode, through `load_skill` in local mode).
 
 ## Project layout
 
 ```
 src/rsi_eval/
-  agent.py         the agent: instructions, tools, skills, memory, finish rule
+  agent.py         the agent: picks the mode, instructions, tools, skills, memory, finish rule
+  local_mode.py    local-mode file tools, load_skill, lessons
+  workspace.py     the workspace files, shared by both modes
   instructions.py  the agent's goal and quality bar (not a step-by-step script)
   self_check.py    submit_evaluation and the checks it runs
   report.py        the report schema
@@ -167,14 +186,14 @@ tests/             offline tests, including a full agent run with a scripted mod
 uv run pytest
 ```
 
-The tests need no API key. `tests/test_agent_run.py` runs the real agent loop
-and sandbox with a scripted model that first submits a report with an invented
-quote, gets rejected, and then submits a corrected one.
+The tests need no API key. `tests/test_agent_run.py` runs the real agent loop in
+both modes with a scripted model that first submits a report with an invented
+quote, gets rejected, and then submits a corrected one. `tests/test_mode.py`
+checks local mode works with the Unix-only modules blocked, as on Windows.
 
 ## Notes
 
-- The local sandbox gives the agent a shell in a temporary folder. On Linux it
-  is not an OS-level jail; for untrusted inputs, switch to the SDK's Docker
-  sandbox client.
+- The local sandbox gives the agent a shell in a temporary folder. It is not an
+  OS-level jail; local mode's file tools are the more restricted option.
 - Scanned (image-only) PDFs have no text layer; they are reported as unreadable
   until an OCR extractor is added.

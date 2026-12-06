@@ -15,8 +15,9 @@ A module can instead define ``TOOLS = [...]`` to choose exactly what it exports.
 Files whose names start with ``_`` are ignored.
 
 Skills: every sub-folder of the skills folder (default ``./skills``) that holds a
-``SKILL.md`` is offered to the agent through the SDK's Skills capability. The
-agent sees the skill index and loads a skill only when it decides to use it.
+``SKILL.md`` is offered to the agent. The agent sees the skill index (name and
+description) and loads a skill only when it decides to use it: in sandbox mode
+through the SDK's Skills capability, in local mode through the ``load_skill`` tool.
 """
 
 from __future__ import annotations
@@ -25,9 +26,12 @@ import importlib.util
 import sys
 from pathlib import Path
 
+from typing import TYPE_CHECKING
+
 from agents import FunctionTool, Tool
-from agents.sandbox.capabilities import LocalDirLazySkillSource, Skills
-from agents.sandbox.entries import LocalDir
+
+if TYPE_CHECKING:  # sandbox imports stay lazy so local mode never needs them
+    from agents.sandbox.capabilities import Skills
 
 # Tool classes the SDK can run on the host. Hosted tools (web search etc.) also count.
 _TOOL_TYPES: tuple[type, ...] = tuple(
@@ -80,8 +84,26 @@ def list_skills(skills_dir: Path) -> list[str]:
     return sorted(p.parent.name for p in skills_dir.glob("*/SKILL.md"))
 
 
+def skill_index(skills_dir: Path) -> list[tuple[str, str]]:
+    """(name, description) for each skill, read from SKILL.md front matter."""
+    index = []
+    for name in list_skills(skills_dir):
+        text = (skills_dir / name / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+        description = ""
+        if text.startswith("---"):
+            front = text.split("---", 2)[1] if text.count("---") >= 2 else ""
+            for line in front.splitlines():
+                if line.strip().lower().startswith("description:"):
+                    description = line.split(":", 1)[1].strip().strip("\"'")
+        index.append((name, description))
+    return index
+
+
 def skills_capability(skills_dir: Path) -> Skills | None:
     """Return a lazily-loading Skills capability, or None when there are no skills yet."""
     if not list_skills(skills_dir):
         return None
+    from agents.sandbox.capabilities import LocalDirLazySkillSource, Skills
+    from agents.sandbox.entries import LocalDir
+
     return Skills(lazy_from=LocalDirLazySkillSource(source=LocalDir(src=skills_dir.resolve())))

@@ -90,11 +90,11 @@ def _scan(folder: Path) -> tuple[list[Path], list[str]]:
         if path.name.startswith("."):
             continue
         (files if is_supported(path) else skipped).append(path)
-    return files, [str(p.relative_to(folder)) for p in skipped]
+    return files, [p.relative_to(folder).as_posix() for p in skipped]
 
 
 def _load(path: Path, folder: Path, cls=InputFile, **extra):
-    item = cls(path=path, rel=str(path.relative_to(folder)), **extra)
+    item = cls(path=path, rel=path.relative_to(folder).as_posix(), **extra)
     try:
         item.text = extract_text(path)
         if not item.text:

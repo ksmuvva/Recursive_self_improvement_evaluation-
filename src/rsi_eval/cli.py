@@ -6,7 +6,7 @@ import argparse
 import asyncio
 from pathlib import Path
 
-from .agent import AgentOptions
+from .agent import AgentOptions, resolve_mode
 from .discovery import list_skills, load_tools
 from .documents import supported_extensions
 from .runner import RunSettings, run_evaluation
@@ -25,6 +25,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--skills", type=Path, default=Path("skills"), help="Folder of skills (SKILL.md)")
     p.add_argument("--model", default=None, help="Model name (default: the Agents SDK default)")
     p.add_argument("--refine", action="store_true", help="Let the agent write improved summaries")
+    p.add_argument(
+        "--mode", choices=["auto", "sandbox", "local"], default="auto",
+        help="auto (default): sandbox on Mac/Linux, local on Windows. "
+             "sandbox: SDK sandbox with a shell. local: plain agent with file tools.",
+    )
     p.add_argument("--no-memory", action="store_true", help="Do not read or update memory")
     p.add_argument("--max-turns", type=int, default=60)
     p.add_argument("--max-self-check-rounds", type=int, default=3)
@@ -41,6 +46,7 @@ def main(argv: list[str] | None = None) -> None:
     skills = list_skills(args.skills)
     print(f"Tools: {', '.join(t.name for t in tools) or '(none yet)'}")
     print(f"Skills: {', '.join(skills) or '(none yet)'}")
+    print(f"Mode: {resolve_mode(args.mode)}")
     print(f"Readable formats: {', '.join(supported_extensions())}")
 
     outcome = asyncio.run(
@@ -59,6 +65,7 @@ def main(argv: list[str] | None = None) -> None:
                 model=args.model,
                 refine=args.refine,
                 memory=not args.no_memory,
+                mode=args.mode,
             ),
         )
     )
