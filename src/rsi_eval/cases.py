@@ -79,11 +79,21 @@ def _bare(number: str) -> str:
     return number.rstrip("%")
 
 
+# Where one unit ends: a blank line, a list item, a heading, or a new line that starts a
+# "Label: value" field (structured JSON renders that way). A plain line break inside a
+# paragraph (hard-wrapped PDF text) is not a boundary.
+_BLOCK_BREAK = re.compile(
+    r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+|\n(?=#)|\n(?=[A-Z][\w'()/ -]{0,40}:\s)"
+)
+# A sentence ends at . ! ? or at a closing citation bracket such as "[AIR Question 36-40]".
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9\"'(“‘])")
+
+
 def split_sentences(text: str) -> list[str]:
-    """Sentences and list items, in order. Headings and very short fragments are kept."""
+    """Sentences, list items and labelled fields, in order. Headings and short fragments are kept."""
     out = []
-    for block in re.split(r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+|\n(?=#)", text or ""):
-        for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", block):
+    for block in _BLOCK_BREAK.split(text or ""):
+        for s in _SENTENCE_BREAK.split(block):
             s = re.sub(r"\s+", " ", s).strip().lstrip("#-*• ").strip()
             if s:
                 out.append(s)

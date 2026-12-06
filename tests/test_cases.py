@@ -116,3 +116,18 @@ def test_tool_schemas_are_strict(name):
     tool = next(t for t in load_tools(ROOT / "tools") if t.name == name)
     assert tool.strict_json_schema
     assert tool.params_json_schema.get("additionalProperties") is False
+
+
+def test_sentences_split_at_labelled_fields_and_citations():
+    from rsi_eval.cases import split_sentences
+
+    text = ("# Basis of claim\nSummary: The claim is based on fear of Adamu. [AIR Question 36-40] "
+            "The family land was disputed. [AIR Question 41]\nFear of harm: Being killed on return.\n"
+            "A hard-wrapped line\nstays one sentence.")
+    assert split_sentences(text) == [
+        "Basis of claim",
+        "Summary: The claim is based on fear of Adamu. [AIR Question 36-40]",
+        "The family land was disputed. [AIR Question 41]",
+        "Fear of harm: Being killed on return.",
+        "A hard-wrapped line stays one sentence.",
+    ]

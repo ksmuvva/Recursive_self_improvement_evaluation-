@@ -17,8 +17,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from agents import FunctionToolResult, RunContextWrapper, ToolsToFinalOutputResult, function_tool
+from agents import (
+    FunctionToolResult,
+    RunContextWrapper,
+    ToolsToFinalOutputResult,
+    function_tool,
+)
 
+from .cases import split_sentences
 from .inventory import Inventory
 from .report import CriterionScore, EvaluationReport
 from .rubric import Metric, Rubric
@@ -194,13 +200,7 @@ MIN_SENTENCE_WORDS = 4
 
 def _sentences(text: str) -> list[str]:
     """Split a summary into sentences and list items, for the every-claim check."""
-    out = []
-    for block in re.split(r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+", text):
-        for s in re.split(r"(?<=[.!?])\s+", block):
-            s = s.strip().lstrip("#-*• ").strip()
-            if len(s.split()) >= MIN_SENTENCE_WORDS:
-                out.append(s)
-    return out
+    return [s for s in split_sentences(text) if len(s.split()) >= MIN_SENTENCE_WORDS]
 
 
 def check_findings(

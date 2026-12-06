@@ -66,15 +66,21 @@ def _json(path: Path) -> str:
     found = _find_text_field(data)
     if found is not None:
         return found
-    # No obvious text field: flatten every string value in document order.
-    return "\n".join(_iter_strings(data))
+    # A structured record: render it as labelled text, keeping the structure.
+    return "\n".join(_render(data)).strip()
+
+
+# A text field is used on its own only when it carries most of the file's text;
+# otherwise a short field such as {"source": "someService"} would hide the document.
+TEXT_FIELD_SHARE = 0.5
 
 
 def _find_text_field(data: object) -> str | None:
     if isinstance(data, dict):
+        total = sum(len(s) for s in _iter_strings(data))
         for key in JSON_TEXT_KEYS:
             value = data.get(key)
-            if isinstance(value, str) and value.strip():
+            if isinstance(value, str) and value.strip() and len(value) >= TEXT_FIELD_SHARE * total:
                 return value
     return None
 
@@ -89,6 +95,67 @@ def _iter_strings(data: object):
     elif isinstance(data, list):
         for value in data:
             yield from _iter_strings(value)
+
+
+def _label(key: str) -> str:
+    """'basis_of_claim' -> 'Basis of claim'; 'fearOfHarm' -> 'Fear of harm'."""
+    words = re.sub(r"([a-z])([A-Z])", r"\1 \2", str(key)).replace("_", " ").replace("-", " ").split()
+    text = " ".join(words).lower()
+    return text[:1].upper() + text[1:]
+
+
+def _scalar(value: object) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    text = str(value).strip()
+    return text or None
+
+
+def _item_name(item: dict, index: int) -> str:
+    for key in ("number", "id", "index", "no", "num"):
+        if _scalar(item.get(key)) is not None:
+            return str(item[key])
+    return str(index)
+
+
+def _render(data: object, heading: str = "", depth: int = 0):
+    """Labelled lines in document order. Empty values are left out.
+
+    Each list item of objects becomes its own block named by its number, e.g.
+    'Interview questions 36' with 'Question: ...' and 'Answer: ...' lines, so a
+    reference such as "[Question 36]" can be found in the text.
+    """
+    if isinstance(data, dict):
+        scalars, nested = [], []
+        for key, value in data.items():
+            (nested if isinstance(value, (dict, list)) else scalars).append((key, value))
+        lines = []
+        for key, value in scalars:
+            text = _scalar(value)
+            if text is not None and not (heading and key in ("number", "id", "index", "no", "num")
+                                         and heading.endswith(f" {text}")):
+                lines.append(f"{_label(key)}: {text}")
+        if heading and lines or heading and nested:
+            yield ""
+            yield "#" * min(depth, 6) + " " + heading
+        yield from lines
+        for key, value in nested:
+            yield from _render(value, _label(key), depth + 1)
+    elif isinstance(data, list):
+        if all(not isinstance(v, (dict, list)) for v in data):
+            values = [t for t in (_scalar(v) for v in data) if t is not None]
+            if values:
+                yield f"{heading}: " + "; ".join(values) if heading else "; ".join(values)
+            return
+        for i, item in enumerate(data, 1):
+            name = f"{heading} {_item_name(item, i)}" if isinstance(item, dict) else f"{heading} {i}"
+            yield from _render(item, name.strip(), depth)
+    else:
+        text = _scalar(data)
+        if text is not None:
+            yield f"{heading}: {text}" if heading else text
 
 
 @extractor("html", "htm")
