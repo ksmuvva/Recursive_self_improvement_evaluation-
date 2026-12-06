@@ -15,7 +15,8 @@ def test_repo_tools_and_skills():
 
     root = Path(__file__).resolve().parents[1]
     assert [t.name for t in load_tools(root / "tools")] == [
-        "find_evaluation_cases", "score_summary", "open_evaluation_case", "allowed_score_range"]
+        "find_evaluation_cases", "score_summary", "open_evaluation_case", "allowed_score_range",
+        "write_html_report"]
     assert list_skills(root / "skills") == ["coherence", "consistency", "fluency", "relevance"]
 
 

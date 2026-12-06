@@ -108,7 +108,7 @@ def test_same_input_same_output():
 
 def test_tool_one_is_discovered():
     names = [t.name for t in load_tools(ROOT / "tools")]
-    assert names == ["find_evaluation_cases", "score_summary", "open_evaluation_case", "allowed_score_range"]
+    assert names[:4] == ["find_evaluation_cases", "score_summary", "open_evaluation_case", "allowed_score_range"]
 
 
 @pytest.mark.parametrize("name", ["find_evaluation_cases", "score_summary", "open_evaluation_case", "allowed_score_range"])
