@@ -219,3 +219,20 @@ async def test_the_run_hands_earlier_lessons_to_the_scorers(sample_dirs, tmp_pat
                      memory=memory, mode="local"),
     )
     assert seen["lessons"] == (["Watch for invented numbers."] if memory else [])
+
+
+async def test_agent_can_write_a_note(sample_dirs, tmp_path, monkeypatch):
+    """The note tool gives a turn that is not real work a tool call to end on."""
+    from pathlib import Path
+
+    model = ScriptedModel([("note", {"text": "Plan: read the source first."}), submit(good_report())])
+    use_model(monkeypatch, model)
+    sources, summaries = sample_dirs
+    outcome = await run_evaluation(
+        RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
+                    state_dir=tmp_path / "state"),
+        AgentOptions(tools_dir=Path(__file__).resolve().parents[1] / "tools",
+                     skills_dir=tmp_path / "no_skills", memory=False, mode="local"),
+    )
+    assert outcome.attempts == 1
+    assert "finish with submit_evaluation" in json.dumps(model.seen_inputs[-1], default=str)

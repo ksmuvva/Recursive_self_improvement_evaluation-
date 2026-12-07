@@ -13,12 +13,14 @@ both finish the same way: only through a submission that passes the self-check.
 
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from agents import Agent, ModelSettings, Tool
+from openai.types.shared import Reasoning
 
 from .discovery import load_tools, skill_index
 from .instructions import build_instructions
@@ -82,7 +84,8 @@ def _reasoning(options: AgentOptions):
 
     name = options.model if isinstance(options.model, str) and options.model else get_default_model()
     base = get_default_model_settings(name).reasoning
-    effort = base.effort if base is not None and base.effort not in (None, "none") else "low"
+    effort = os.getenv("OPENAI_REASONING_EFFORT") or (
+        base.effort if base is not None and base.effort not in (None, "none") else "low")
     return Reasoning(effort=effort, summary="auto")
 
 
@@ -98,8 +101,13 @@ def _common_kwargs(options: AgentOptions, mode_tools: list[Tool], instructions: 
         # submission that passes the self-check (or the round limit). The agent decides
         # everything else: what to read, which tools and skills to use, and when to submit.
         tool_use_behavior=finish_when_accepted,
-        model_settings=ModelSettings(tool_choice="required", parallel_tool_calls=False,
-                                     reasoning=_reasoning(options) if options.reasoning_summaries else None),
+        model_settings=ModelSettings(
+            tool_choice="required",
+            parallel_tool_calls=False,
+            # Explicit settings replace the SDK's per-model defaults, so reasoning is opt-in here.
+            reasoning=_reasoning(options) if options.reasoning_summaries else (
+                Reasoning(effort=effort) if (effort := os.getenv("OPENAI_REASONING_EFFORT")) else None),
+        ),
         reset_tool_choice=False,
     )
     if options.model:
