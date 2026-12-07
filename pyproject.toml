@@ -18,6 +18,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 [project.scripts]
 rsi-eval = "rsi_eval.cli:main"
 process_summary = "rsi_eval.process:main"
+pdf_to_json = "rsi_eval.pdf_to_json:main"
 
 [build-system]
 requires = ["hatchling"]

@@ -169,10 +169,10 @@ def _html(path: Path) -> str:
 
 @extractor("pdf")
 def _pdf(path: Path) -> str:
-    from pypdf import PdfReader
+    # Pages joined up: headers/footers out, a sentence broken by a page break rejoined.
+    from .pdf_to_json import pdf_text
 
-    reader = PdfReader(str(path))
-    return "\n\n".join((page.extract_text() or "") for page in reader.pages)
+    return pdf_text(path)
 
 
 @extractor("docx")

@@ -53,6 +53,16 @@ This evaluates everything in `User_input` and writes the reports (HTML, JSON, Ma
 to `output/`. With the virtual environment active (`.\.venv\Scripts\Activate.ps1`),
 `process_summary` on its own works from any folder.
 
+PDFs are converted to JSON first, into `User_input/json/`, and the evaluation runs on
+that copy. A PDF breaks sentences at page ends and repeats headers and footers; the
+JSON has them joined up. An interview transcript PDF (`QUESTION n` / `ANSWER` blocks)
+becomes numbered questions and answers, so citations such as `[AIR Question 53]` find
+their answer. To convert without evaluating:
+
+```powershell
+uv run pdf_to_json User_input/summaries --out converted
+```
+
 Options pass through, for example `uv run process_summary --quiet` (hide the live
 commentary) or `--refine` (also write an improved summary). `uv run rsi-eval --help`
 lists every option.
@@ -73,7 +83,7 @@ uv run rsi-eval --source examples/sample/sources --summaries examples/sample/sum
 | `allowed_score_range` | Checks one metric's findings (quotes, labels, severities) against the rubric. It returns the score range those findings allow. |
 | `citation_precision` | Checks every citation in a summary against the parts of the source it cites. It reports precision, claim accuracy and each citation that is wrong, too wide or too narrow. |
 | `citation_consistency` | Compares the citations of all runs of one source with each other. It reports how often the runs cite the same evidence and writes the table as an HTML page. |
-| `semantic_judgment` | Compares the meaning of all runs of one source using embeddings, overall and sentence by sentence. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
+| `semantic_judgment` | Compares all runs of one source with each other, sentence by sentence: is each sentence also in the other run, partly, or only in this one? The chat model gives the verdict and the embedding model gives the similarity. Ids and dates are compared word for word. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
 | `write_html_report` | Writes a report as an HTML page with all the metric scores. Useful for a draft; it does not submit anything. |
 | `note` | Lets the agent write down a plan or a critique of its draft. Nothing is saved. |
 | `submit_evaluation` | Submits the finished report, which is checked against the real files. Any problems come back for the agent to fix and resubmit. |
