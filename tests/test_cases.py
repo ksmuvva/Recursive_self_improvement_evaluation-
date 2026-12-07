@@ -132,3 +132,19 @@ def test_sentences_split_at_labelled_fields_and_citations():
         "Fear of harm: Being killed on return.",
         "A hard-wrapped line stays one sentence.",
     ]
+
+
+def test_sentences_split_after_a_closing_quote():
+    from rsi_eval.cases import split_sentences
+
+    # Citations already stripped (as semantic judgment does): the stop sits inside the quote.
+    text = ("The Applicant said “they held me and I ran away.” The wording is unclear. "
+            "He said \"It is not Nathan Silva.\" The accounts differ. (See the notes.) Next point.")
+    assert split_sentences(text) == [
+        "The Applicant said “they held me and I ran away.”",
+        "The wording is unclear.",
+        "He said \"It is not Nathan Silva.\"",
+        "The accounts differ.",
+        "(See the notes.)",
+        "Next point.",
+    ]

@@ -85,8 +85,9 @@ def _bare(number: str) -> str:
 _BLOCK_BREAK = re.compile(
     r"\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s+|\n(?=#)|\n(?=[A-Z][\w'()/ -]{0,40}:\s)"
 )
-# A sentence ends at . ! ? or at a closing citation bracket such as "[AIR Question 36-40]".
-_SENTENCE_BREAK = re.compile(r"(?<=[.!?\]])\s+(?=[A-Z0-9\"'(“‘])")
+# A sentence ends at . ! ? or at a closing citation bracket such as "[AIR Question 36-40]",
+# also when a closing quote or bracket follows the stop: ...ran away.” The next sentence.
+_SENTENCE_BREAK = re.compile(r"(?:(?<=[.!?\]])|(?<=[.!?][\"'”’)]))\s+(?=[A-Z0-9\"'(“‘])")
 
 
 def split_sentences(text: str) -> list[str]:
