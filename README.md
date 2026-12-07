@@ -27,18 +27,12 @@ The agent reads `.env` when it starts. A variable already set in your shell wins
 
 ## Where to put your files
 
-Put the documents to evaluate in `User_input`, in the repo folder:
+Put the documents to evaluate in the `User_input` folder that comes with the repo:
 
 ```
 User_input/
   Source/      the source documents
   summaries/   the summaries of those sources
-```
-
-Create the folders once (PowerShell):
-
-```powershell
-New-Item -ItemType Directory User_input/Source, User_input/summaries
 ```
 
 - Files can be PDF, DOCX, JSON, TXT, Markdown or HTML.
@@ -47,7 +41,7 @@ New-Item -ItemType Directory User_input/Source, User_input/summaries
   one source, every summary is matched to it.
 - Put two or more runs of a source in `summaries/` to get run comparisons, citation
   consistency and semantic judgment. With one run these are skipped.
-- `User_input/` is ignored by git, so your documents are never committed.
+- Files you put in `User_input/` are ignored by git, so your documents are never committed.
 
 ## Run
 

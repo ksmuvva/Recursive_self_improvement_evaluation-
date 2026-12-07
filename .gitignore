@@ -7,5 +7,7 @@ __pycache__/
 output/
 .rsi_state/
 
-# Your own evaluation inputs (may hold personal data)
-User_input/
+# Your own evaluation inputs (may hold personal data): only the empty folders are committed
+User_input/**
+!User_input/*/
+!User_input/*/.gitkeep
