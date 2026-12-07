@@ -1,20 +1,50 @@
-# Introduction 
-TODO: Give a short introduction of your project. Let this section explain the objectives or the motivation behind this project. 
+RSIEvaluator
+One agent (OpenAI Agents SDK) that scores summaries against their source documents and compares summary runs (Run1_summary, Run2_summary, ...) with each other.
 
-# Getting Started
-TODO: Guide users through getting your code up and running on their own system. In this section you can talk about:
-1.	Installation process
-2.	Software dependencies
-3.	Latest releases
-4.	API references
+Install
+Windows PowerShell, from the repo folder (needs uv):
 
-# Build and Test
-TODO: Describe and show how to build your code and run the tests. 
+uv sync
+Copy-Item .env.example .env
+Mac/Linux: uv sync then cp .env.example .env.
 
-# Contribute
-TODO: Explain how other users and developers can contribute to make your code better. 
+Then edit .env:
 
-If you want to learn more about creating good readme files then refer the following [guidelines](https://docs.microsoft.com/en-us/azure/devops/repos/git/create-a-readme?view=azure-devops). You can also seek inspiration from the below readme files:
-- [ASP.NET Core](https://github.com/aspnet/Home)
-- [Visual Studio Code](https://github.com/Microsoft/vscode)
-- [Chakra Core](https://github.com/Microsoft/ChakraCore)
+OPENAI_API_KEY=sk-...                          # required
+OPENAI_DEFAULT_MODEL=gpt-6-astra               # optional; the model the agent uses
+OPENAI_REASONING_EFFORT=low                    # optional; none, minimal, low, medium or high
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small  # optional; leave it out and semantic judgment is skipped
+The agent reads .env when it starts. A variable already set in your shell wins.
+
+Where to put your files
+Put the documents to evaluate in the User_input folder that comes with the repo:
+
+User_input/
+  Source/      the source documents
+  summaries/   the summaries of those sources
+Files can be PDF, DOCX, JSON, TXT, Markdown or HTML.
+Name each summary after its source, with a run number: contract.pdf is matched by contract_Run1_summary.docx, contract_Run2_summary.txt, and so on. If there is only one source, every summary is matched to it.
+Put two or more runs of a source in summaries/ to get run comparisons, citation consistency and semantic judgment. With one run these are skipped.
+Files you put in User_input/ are ignored by git, so your documents are never committed.
+Run
+uv run process_summary
+This evaluates everything in User_input and writes the reports (HTML, JSON, Markdown) to output/. With the virtual environment active (.\.venv\Scripts\Activate.ps1), process_summary on its own works from any folder.
+
+Options pass through, for example uv run process_summary --quiet (hide the live commentary) or --refine (also write an improved summary). uv run rsi-eval --help lists every option.
+
+To use other folders, call rsi-eval directly, for example on the bundled sample:
+
+uv run rsi-eval --source examples/sample/sources --summaries examples/sample/summaries
+Tools the agent can call
+Tool	What it does
+find_evaluation_cases	Lists every source with its summaries in run order. The agent calls it first to plan its work.
+open_evaluation_case	Opens one source and its summaries sentence by sentence, with which source sentences each summary sentence matches. For two or more runs it also shows what the runs share and where they differ.
+score_summary	Scores one summary on coherence, fluency, relevance and consistency (1 to 5) using the metric skills. Code checks every score against the rubric and the quoted evidence.
+allowed_score_range	Checks one metric's findings (quotes, labels, severities) against the rubric. It returns the score range those findings allow.
+citation_precision	Checks every citation in a summary against the parts of the source it cites. It reports precision, claim accuracy and each citation that is wrong, too wide or too narrow.
+citation_consistency	Compares the citations of all runs of one source with each other. It reports how often the runs cite the same evidence and writes the table as an HTML page.
+semantic_judgment	Compares the meaning of all runs of one source using embeddings, overall and sentence by sentence. Runs only when OPENAI_EMBEDDING_MODEL is set.
+write_html_report	Writes a report as an HTML page with all the metric scores. Useful for a draft; it does not submit anything.
+note	Lets the agent write down a plan or a critique of its draft. Nothing is saved.
+submit_evaluation	Submits the finished report, which is checked against the real files. Any problems come back for the agent to fix and resubmit.
+list_files, read_file, write_file, load_skill	File access and skill loading on Windows (local mode). On Mac/Linux the agent gets a sandbox shell instead.
