@@ -14,6 +14,7 @@ from agents.run import RunConfig
 
 from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve_mode
 from .citations import load_citation_config
+from .commentary import Commentary
 from .inventory import Inventory, build_inventory
 from .render import render_markdown
 from .render_html import render_html
@@ -79,20 +80,37 @@ def _set_up_citations(context: EvalContext, options: AgentOptions) -> None:
         context.consistency_judge = DSPyConsistencyJudge(lm)
 
 
-def _set_up_semantic(context: EvalContext, options: AgentOptions) -> None:
-    """Load the bands and the embedding model when the semantic_judgment tool is in use."""
+def _set_up_semantic(context: EvalContext, options: AgentOptions) -> AgentOptions:
+    """Load the bands and the embedding model when the semantic_judgment tool is in use.
+
+    The tool runs only when an embedding model is configured (OPENAI_EMBEDDING_MODEL
+    in .env, or --embedding-model). Without one it is taken away from the agent, the
+    self-check stops asking for it, and the reports say it did not run. Not an error.
+    """
     from .discovery import load_tools
-    from .semantic_judgment import OpenAIEmbedder, load_semantic_config
+    from .semantic_judgment import (
+        SKIPPED_NO_MODEL,
+        OpenAIEmbedder,
+        load_semantic_config,
+        resolve_embedding_model,
+    )
 
     names = {t.name for t in load_tools(options.tools_dir)} | {t.name for t in options.extra_tools}
-    context.semantic_required = "semantic_judgment" in names
-    if not context.semantic_required:
-        return
+    if "semantic_judgment" not in names:
+        context.semantic_required = False
+        return options
+    model = resolve_embedding_model(options.embedding_model)
+    if model is None and context.semantic_embedder is None:
+        context.semantic_required = False
+        context.semantic_skipped = SKIPPED_NO_MODEL
+        return replace(options, skip_tools=options.skip_tools | {"semantic_judgment"})
+    context.semantic_required = True
     context.semantic_config = context.semantic_config or load_semantic_config(options.semantic_config_path)
-    if options.embedding_model:
-        context.semantic_config.model = options.embedding_model
+    if model:
+        context.semantic_config.model = model
     if context.semantic_embedder is None:
-        context.semantic_embedder = OpenAIEmbedder(context.semantic_config.model)
+        context.semantic_embedder = OpenAIEmbedder(model)
+    return options
 
 
 def unreadable_message(not_evaluated: dict[str, tuple[str, list[str]]]) -> str:
@@ -112,7 +130,19 @@ def _kickoff_message(inv: Inventory) -> str:
     )
 
 
-async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOutcome:
+async def _run_streamed(agent, inv: Inventory, context: EvalContext, max_turns: int, run_config: RunConfig):
+    """Run the agent with streaming, so each step can be narrated as it happens."""
+    result = Runner.run_streamed(agent, _kickoff_message(inv), context=context,
+                                 max_turns=max_turns, run_config=run_config)
+    commentary = context.commentary
+    async for event in result.stream_events():
+        if commentary is not None:
+            commentary.on_event(event)
+    return result
+
+
+async def run_evaluation(settings: RunSettings, options: AgentOptions,
+                         commentary: Commentary | None = None) -> RunOutcome:
     inv = build_inventory(settings.source_dir, settings.summary_dir)
     if not inv.sources:
         raise SystemExit(f"No supported source files found in {settings.source_dir}")
@@ -133,9 +163,12 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
         skills_dir=options.skills_dir,
         scorer_model=options.model,
         not_evaluated=not_evaluated,
+        commentary=commentary,
     )
     _set_up_citations(context, options)
-    _set_up_semantic(context, options)
+    options = _set_up_semantic(context, options)
+    if commentary is not None:
+        commentary.say(f"Starting: {len(inv.sources)} source(s), {len(inv.summaries)} summary file(s)")
     if resolve_mode(options.mode) == "local":
         report = await _run_local(inv, settings, options, context)
     else:
@@ -151,13 +184,8 @@ async def _run_local(
         workspace = Path(tmp)
         write_workspace(workspace, workspace_files(inv, settings.state_dir, with_sdk_memory=False))
         context.workspace_root = workspace
-        result = await Runner.run(
-            agent,
-            _kickoff_message(inv),
-            context=context,
-            max_turns=settings.max_turns,
-            run_config=RunConfig(workflow_name="RSIEvaluator"),
-        )
+        result = await _run_streamed(agent, inv, context, settings.max_turns,
+                                     RunConfig(workflow_name="RSIEvaluator"))
         _collect(workspace, settings, keep_memory=False)
     return result.final_output
 
@@ -178,15 +206,9 @@ async def _run_sandbox(
         # Memory is extracted and consolidated when the sandbox session closes,
         # so collect artifacts after the `async with` block, before deleting it.
         async with sandbox:
-            result = await Runner.run(
-                agent,
-                _kickoff_message(inv),
-                context=context,
-                max_turns=settings.max_turns,
-                run_config=RunConfig(
-                    sandbox=SandboxRunConfig(session=sandbox),
-                    workflow_name="RSIEvaluator",
-                ),
+            result = await _run_streamed(
+                agent, inv, context, settings.max_turns,
+                RunConfig(sandbox=SandboxRunConfig(session=sandbox), workflow_name="RSIEvaluator"),
             )
         # Memory from a run whose report never passed the self-check is not kept.
         _collect(workspace, settings, keep_memory=options.memory and context.trusted)
@@ -223,6 +245,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
         "citation_precision": [r.model_dump() for r in ctx.citation_results.values()],
         "citation_consistency": [r.model_dump() for r in ctx.consistency_results.values()],
         "semantic_judgment": [r.model_dump() for r in ctx.semantic_results.values()],
+        "semantic_judgment_skipped": ctx.semantic_skipped,
         "self_check": {
             "attempts": ctx.attempts,
             "problems_per_attempt": ctx.history,
@@ -239,7 +262,8 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
         render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved,
                     not_evaluated=ctx.not_evaluated, citations=list(ctx.citation_results.values()),
                     consistency=list(ctx.consistency_results.values()),
-                    semantic=list(ctx.semantic_results.values())),
+                    semantic=list(ctx.semantic_results.values()),
+                    semantic_skipped=ctx.semantic_skipped),
         encoding="utf-8")
 
     # Keep every run's lessons and self-check history: the raw material for

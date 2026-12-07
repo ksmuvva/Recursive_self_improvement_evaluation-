@@ -36,8 +36,18 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field
 
 from .cases import is_metadata_field, split_sentences
+from .env import EMBEDDING_MODEL_ENV, embedding_model_from_env
 
 DEFAULT_SEMANTIC_CONFIG = Path("rubric") / "semantic_judgment.json"
+
+SKIPPED_NO_MODEL = (f"Semantic judgment did not run: {EMBEDDING_MODEL_ENV} is not set in .env, so the "
+                    "summary runs were not compared by meaning. This is not an error. Set it (for example "
+                    f"{EMBEDDING_MODEL_ENV}=text-embedding-3-small) to turn the tool on.")
+
+
+def resolve_embedding_model(cli_model: str | None = None) -> str | None:
+    """The embedding model to use: --embedding-model, else OPENAI_EMBEDDING_MODEL, else None (tool off)."""
+    return (cli_model or "").strip() or embedding_model_from_env()
 
 
 # --- settings ------------------------------------------------------------------------
@@ -82,7 +92,9 @@ def _pick(bands: list[Band], cosine: float) -> Band:
 
 @dataclass
 class SemanticConfig:
-    model: str = "text-embedding-3-small"
+    # The embedding model is not set here: it comes from OPENAI_EMBEDDING_MODEL (.env) or
+    # --embedding-model, and when neither is set the tool does not run. No default model.
+    model: str = ""
     strip_citations: bool = True  # citations are compared by citation_consistency, not here
     max_words_per_chunk: int = 2000  # longer texts are embedded in chunks and averaged
     bands: list[Band] = field(default_factory=lambda: list(DEFAULT_BANDS))  # whole run vs whole run
@@ -91,8 +103,7 @@ class SemanticConfig:
 
     @classmethod
     def from_dict(cls, data: dict) -> SemanticConfig:
-        return cls(model=str(data.get("model", cls.model)),
-                   strip_citations=bool(data.get("strip_citations", True)),
+        return cls(strip_citations=bool(data.get("strip_citations", True)),
                    max_words_per_chunk=int(data.get("max_words_per_chunk", 2000)),
                    bands=_bands(data.get("bands"), DEFAULT_BANDS),
                    sentence_bands=_bands(data.get("sentence_bands"), DEFAULT_SENTENCE_BANDS),
@@ -123,7 +134,7 @@ class Embedder(Protocol):
 class OpenAIEmbedder:
     """Embeddings from the OpenAI API (reads OPENAI_API_KEY). Vectors are cached in memory for one run only."""
 
-    def __init__(self, model: str = "text-embedding-3-small", client: Any = None):
+    def __init__(self, model: str, client: Any = None):
         self.model = model
         self._client = client
         self._cache: dict[str, list[float]] = {}

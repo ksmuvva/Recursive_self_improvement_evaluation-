@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from agents import Agent, Runner
 
@@ -113,7 +113,9 @@ def build_scorer(metric: Metric, skills_dir: Path | None, model: Any, extra_skil
 async def score_metric(
     metric: Metric, rubric: Rubric, source_text: str | None, summary_text: str,
     *, skills_dir: Path | None = None, model: Any = None, max_tries: int = MAX_TRIES,
+    say: Callable[[str], None] | None = None,
 ) -> MetricResult:
+    say = say or (lambda _text: None)
     extra = leak_skill_text(skills_dir, rubric) if metric.name in leak_metrics(rubric) else ""
     scorer = build_scorer(metric, skills_dir, model, extra)
     prompt = _input(metric, source_text, summary_text, rubric)
@@ -121,10 +123,12 @@ async def score_metric(
     feedback = ""
     for attempt in range(1, max_tries + 1):
         result.tries = attempt
+        say(f"{metric.name}: scoring with its skill" + (f" (correction {attempt - 1})" if attempt > 1 else ""))
         try:
             run = await Runner.run(scorer, prompt + feedback, max_turns=3)
         except Exception as exc:  # report it; the agent decides what to do
             result.error = f"{type(exc).__name__}: {exc}"
+            say(f"{metric.name}: error {result.error}")
             return result
         score: CriterionScore = run.final_output
         score.criterion = metric.name
@@ -139,6 +143,9 @@ async def score_metric(
         if len(score.reasoning) < 2 or len({c.score for c in score.candidates}) < 2:
             problems.append("Give at least two reasoning steps and at least two distinct candidate scores.")
         result.score, result.problems = score, problems
+        allowed = f" (allowed {result.allowed})" if result.allowed else ""
+        say(f"{metric.name}: {score.score}{allowed}"
+            + (f", {len(problems)} check problem(s)" if problems else ", checks passed"))
         if not problems:
             break
         feedback = ("\n\nYour previous answer was:\n" + score.model_dump_json()
@@ -149,11 +156,11 @@ async def score_metric(
 
 async def score_summary(
     rubric: Rubric, source_text: str | None, summary_text: str, metrics: list[Metric],
-    *, skills_dir: Path | None = None, model: Any = None,
+    *, skills_dir: Path | None = None, model: Any = None, say: Callable[[str], None] | None = None,
 ) -> dict[str, MetricResult]:
     """Score every metric, one scoring model call per metric, run concurrently."""
     results = await asyncio.gather(*[
-        score_metric(m, rubric, source_text, summary_text, skills_dir=skills_dir, model=model)
+        score_metric(m, rubric, source_text, summary_text, skills_dir=skills_dir, model=model, say=say)
         for m in metrics
     ])
     return {m.name: r for m, r in zip(metrics, results)}

@@ -16,9 +16,18 @@ evaluation is ready.
 
 ```bash
 uv sync --extra dev            # or: pip install -e ".[dev]"
-export OPENAI_API_KEY=sk-...
+cp .env.example .env           # PowerShell: Copy-Item .env.example .env ; then put your key in it
 uv run rsi-eval --source examples/sample/sources --summaries examples/sample/summaries
 ```
+
+`rsi-eval` reads `.env` at start (see `.env.example`). A variable already set in
+the shell wins over the file. The settings it uses:
+
+| Variable | What it does |
+| --- | --- |
+| `OPENAI_API_KEY` | Your OpenAI key (required) |
+| `OPENAI_EMBEDDING_MODEL` | Embedding model for tool four, semantic judgment, e.g. `text-embedding-3-small`. **Not set = semantic judgment does not run.** That is not an error: the CLI prints one line saying it was skipped, and the HTML, Markdown and JSON reports say it did not run. There is no default model. |
+| `OPENAI_DEFAULT_MODEL` | The agent's model when `--model` is not given (Agents SDK setting) |
 
 Reports are written to `output/` as HTML, JSON and Markdown.
 
@@ -34,6 +43,44 @@ Reports are written to `output/` as HTML, JSON and Markdown.
 | `--mode` | `auto` (default), `sandbox` or `local`; see below |
 | `--tools`, `--skills` | Tool and skill folders (default `tools/`, `skills/`) |
 | `--max-turns`, `--max-self-check-rounds` | Limits on how long the agent may work |
+| `--quiet` | Turn off the live commentary |
+| `--show-reasoning` | Show the model's reasoning summaries in the commentary (reasoning models only) |
+| `--env-file` | Settings file read at start (default `.env`) |
+
+## Live commentary
+
+While the agent works, the terminal shows one short line per step:
+
+```text
+Semantic judgment: on, embedding model text-embedding-3-small (from OPENAI_EMBEDDING_MODEL)
+Live commentary below (--quiet turns it off). '->' = tool the agent calls, '<-' = what it returned.
+[09:31:02] Starting: 1 source(s), 2 summary file(s)
+[09:31:02] Agent RSIEvaluator is running
+[09:31:03] Thinking (model turn 1)...
+[09:31:05] -> find_evaluation_cases: finding the sources and their summary runs
+[09:31:05] <- find_evaluation_cases: 1 source(s) with summaries ...
+[09:31:06] Thinking (model turn 2)...
+[09:31:07] -> score_summary: scoring Summary-..._run1.json against Source-....json (all metrics)
+[09:31:07]    coherence: scoring with its skill
+[09:31:12]    coherence: 4 (allowed 4 to 5), checks passed
+[09:31:20] <- score_summary: coherence 4, fluency 4, relevance 4, consistency 4; verdict pass
+[09:32:00] -> submit_evaluation: submitting the report to the self-check
+[09:32:00] <- submit_evaluation: self-check rejected the report: 3 problem(s) to fix
+```
+
+It comes from the Agents SDK's streaming events (`Runner.run_streamed`) in both
+modes (local on Windows, sandbox on Mac/Linux). What each line is:
+
+- **Thinking (model turn N)...**: the model has started a new turn. This is not
+  the model's reasoning: OpenAI does not give out a model's raw chain of thought.
+- **Reasoning summary: ...**: the model's own summary of its reasoning. Shown only
+  with `--show-reasoning` and a reasoning model (gpt-5.x, o-series). With it on,
+  a model whose usual reasoning effort is `none` runs at `low` so it has something
+  to summarise. Some OpenAI accounts must verify their organization first.
+- **->**: the tool or skill the agent chose, and what for. **<-**: what it got back.
+- Indented lines come from inside a tool, e.g. each metric being scored.
+
+Lines are plain ASCII so they show correctly in PowerShell and the VS Code terminal.
 
 ## Inputs: any file type
 
@@ -297,7 +344,8 @@ vs Run3, Run2 vs Run3, ...).
 1. Code splits each run into sentences and leaves out citations (tool three
    compares those) and short `Label: value` fields.
 2. Each run, and each sentence, is turned into an embedding with the OpenAI
-   embeddings API (`text-embedding-3-small` by default, uses `OPENAI_API_KEY`).
+   embeddings API, using the model in `OPENAI_EMBEDDING_MODEL` (e.g.
+   `text-embedding-3-small`) and `OPENAI_API_KEY`.
    **There is no vector database or embedding store**: vectors are held in memory
    for one run and then dropped. Cosine similarity is plain Python.
 3. For every pair of runs it reports:
@@ -323,6 +371,13 @@ The page is written to `output/semantic_judgment_<source>_run1_run2.html` and is
 also in the run's HTML, Markdown and JSON reports. The self-check asks the agent
 to run the tool on every source with two or more readable runs. Options:
 `--semantic-config <file>` and `--embedding-model <name>`.
+
+**The tool runs only when an embedding model is set**: `OPENAI_EMBEDDING_MODEL`
+in `.env` (or `--embedding-model`). Without one, the agent is not given the
+tool, the self-check does not ask for it, the CLI prints
+`Semantic judgment: skipped (OPENAI_EMBEDDING_MODEL is not set in .env)`, and the
+reports carry a "Not run" note (`semantic_judgment_skipped` in the JSON), so
+nobody reads a missing comparison as a score.
 
 ## HTML report
 
@@ -413,10 +468,12 @@ src/rsi_eval/
   render.py        Markdown report
   render_html.py   HTML report
   cli.py           rsi-eval command
+  commentary.py    the live commentary: one terminal line per streamed agent event
+  env.py           reads .env (no extra package)
 rubric/            sme_metrics.json: the SME metrics, anchors, steps, verdict rule and leak checks;
                    skill_guidance.json: the hand-written parts of the generated skills;
                    citations.json: the citation format tool two reads;
-                   semantic_judgment.json: bands and embedding model for tool four
+                   semantic_judgment.json: bands for tool four (the model is in .env)
 tools/             evaluation_cases.py (tool one), citation_precision.py (tool two),
                    citation_consistency.py (tool three), semantic_judgment.py (tool four),
                    html_report.py; add your own tools here

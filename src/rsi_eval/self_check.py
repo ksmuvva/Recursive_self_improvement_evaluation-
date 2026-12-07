@@ -62,6 +62,14 @@ class EvalContext:
     semantic_embedder: Any = None
     semantic_required: bool = False  # the semantic_judgment tool is loaded
     semantic_results: dict[str, Any] = field(default_factory=dict)
+    semantic_skipped: str | None = None  # why semantic judgment did not run (no embedding model set)
+    # Live commentary on the terminal (None or disabled = quiet)
+    commentary: Any = None
+
+    def say(self, text: str) -> None:
+        """A line of commentary from inside a tool."""
+        if self.commentary is not None:
+            self.commentary.detail(text)
     # Sources the input guard stopped before scoring: source -> (reason, its summaries)
     not_evaluated: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
 

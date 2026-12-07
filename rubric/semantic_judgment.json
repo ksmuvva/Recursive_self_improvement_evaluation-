@@ -1,6 +1,5 @@
 {
-  "_comment": "Settings for the semantic_judgment tool. bands: whole run vs whole run. sentence_bands: one sentence vs its closest sentence in the other run. A value gets the first band whose min it reaches. match_min: a sentence counts as matched (for coverage) when its closest sentence reaches this. Calibrate on a few pairs you already know are the same or different.",
-  "model": "text-embedding-3-small",
+  "_comment": "Settings for the semantic_judgment tool. bands: whole run vs whole run. sentence_bands: one sentence vs its closest sentence in the other run. A value gets the first band whose min it reaches. match_min: a sentence counts as matched (for coverage) when its closest sentence reaches this. Calibrate on a few pairs you already know are the same or different. The embedding model is not set here: put OPENAI_EMBEDDING_MODEL in .env (no model = the tool does not run).",
   "strip_citations": true,
   "max_words_per_chunk": 2000,
   "bands": [
