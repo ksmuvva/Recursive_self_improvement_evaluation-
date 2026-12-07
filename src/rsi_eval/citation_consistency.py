@@ -196,9 +196,10 @@ async def compare_runs(source_file: str, runs: list[RunText], judge: Consistency
     return build_report(source_file, runs, rows, overall, how_different, reasoning, errors)
 
 
-def page_name(source_file: str, runs: list[str]) -> str:
+def page_name(source_file: str, runs: list[str], prefix: str = "citation_consistency") -> str:
+    """``<prefix>_<source>_run1_run2.html``; the semantic judgment tool uses the same naming."""
     stem = re.sub(r"[^A-Za-z0-9._-]+", "_", source_file.rsplit("/", 1)[-1].rsplit(".", 1)[0])
-    return f"citation_consistency_{stem}_{'_'.join(r.lower() for r in runs)}.html"
+    return f"{prefix}_{stem}_{'_'.join(r.lower() for r in runs)}.html"
 
 
 # --- the spreadsheet-style page --------------------------------------------------------

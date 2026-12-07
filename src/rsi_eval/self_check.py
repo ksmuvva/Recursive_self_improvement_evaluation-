@@ -57,6 +57,11 @@ class EvalContext:
     consistency_judge: Any = None
     consistency_required: bool = False  # the citation_consistency tool is loaded
     consistency_results: dict[str, Any] = field(default_factory=dict)
+    # Semantic judgment (tool four): the embedding settings and model, and the results per source
+    semantic_config: Any = None
+    semantic_embedder: Any = None
+    semantic_required: bool = False  # the semantic_judgment tool is loaded
+    semantic_results: dict[str, Any] = field(default_factory=dict)
     # Sources the input guard stopped before scoring: source -> (reason, its summaries)
     not_evaluated: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
 
@@ -187,6 +192,13 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
             if len(readable) >= 2 and cited and ev.source_file not in ctx.consistency_results:
                 problems.append(f"{ev.source_file}: it has {len(readable)} runs but their citations were not "
                                 "compared. Run citation_consistency on it.")
+
+    if ctx.semantic_required:
+        for ev in report.evaluations:
+            readable = [t for t in (inv.summary_text(r.summary_file) for r in ev.runs) if t]
+            if len(readable) >= 2 and ev.source_file not in ctx.semantic_results:
+                problems.append(f"{ev.source_file}: it has {len(readable)} runs but their meaning was not "
+                                "compared. Run semantic_judgment on it.")
 
     for name in sorted(source_names - seen_sources - set(report.unmatched_sources)):
         problems.append(f"Source '{name}' is neither evaluated nor listed in unmatched_sources.")

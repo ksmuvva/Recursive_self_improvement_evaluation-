@@ -79,6 +79,22 @@ def _set_up_citations(context: EvalContext, options: AgentOptions) -> None:
         context.consistency_judge = DSPyConsistencyJudge(lm)
 
 
+def _set_up_semantic(context: EvalContext, options: AgentOptions) -> None:
+    """Load the bands and the embedding model when the semantic_judgment tool is in use."""
+    from .discovery import load_tools
+    from .semantic_judgment import OpenAIEmbedder, load_semantic_config
+
+    names = {t.name for t in load_tools(options.tools_dir)} | {t.name for t in options.extra_tools}
+    context.semantic_required = "semantic_judgment" in names
+    if not context.semantic_required:
+        return
+    context.semantic_config = context.semantic_config or load_semantic_config(options.semantic_config_path)
+    if options.embedding_model:
+        context.semantic_config.model = options.embedding_model
+    if context.semantic_embedder is None:
+        context.semantic_embedder = OpenAIEmbedder(context.semantic_config.model)
+
+
 def unreadable_message(not_evaluated: dict[str, tuple[str, list[str]]]) -> str:
     lines = [("Stopped before scoring: these source files look unreadable, so their summaries "
               "would be judged against the wrong text.")]
@@ -119,6 +135,7 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions) -> RunOut
         not_evaluated=not_evaluated,
     )
     _set_up_citations(context, options)
+    _set_up_semantic(context, options)
     if resolve_mode(options.mode) == "local":
         report = await _run_local(inv, settings, options, context)
     else:
@@ -205,6 +222,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
                           for s, (why, sums) in ctx.not_evaluated.items()],
         "citation_precision": [r.model_dump() for r in ctx.citation_results.values()],
         "citation_consistency": [r.model_dump() for r in ctx.consistency_results.values()],
+        "semantic_judgment": [r.model_dump() for r in ctx.semantic_results.values()],
         "self_check": {
             "attempts": ctx.attempts,
             "problems_per_attempt": ctx.history,
@@ -220,7 +238,8 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
     html_path.write_text(
         render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved,
                     not_evaluated=ctx.not_evaluated, citations=list(ctx.citation_results.values()),
-                    consistency=list(ctx.consistency_results.values())),
+                    consistency=list(ctx.consistency_results.values()),
+                    semantic=list(ctx.semantic_results.values())),
         encoding="utf-8")
 
     # Keep every run's lessons and self-check history: the raw material for

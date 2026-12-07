@@ -1,0 +1,59 @@
+{
+  "_comment": "Settings for the semantic_judgment tool. bands: whole run vs whole run. sentence_bands: one sentence vs its closest sentence in the other run. A value gets the first band whose min it reaches. match_min: a sentence counts as matched (for coverage) when its closest sentence reaches this. Calibrate on a few pairs you already know are the same or different.",
+  "model": "text-embedding-3-small",
+  "strip_citations": true,
+  "max_words_per_chunk": 2000,
+  "bands": [
+    {
+      "min": 0.9,
+      "label": "Almost the same",
+      "level": "good",
+      "meaning": "The runs say almost the same thing."
+    },
+    {
+      "min": 0.75,
+      "label": "Similar",
+      "level": "good",
+      "meaning": "Same overall meaning, some wording or detail differs."
+    },
+    {
+      "min": 0.6,
+      "label": "Partly similar",
+      "level": "fair",
+      "meaning": "Same topic, but the runs differ in what they say. Worth a look."
+    },
+    {
+      "min": 0.5,
+      "label": "Low similarity",
+      "level": "poor",
+      "meaning": "The runs differ a lot in meaning."
+    },
+    {
+      "min": -1.0,
+      "label": "Very low similarity",
+      "level": "poor",
+      "meaning": "The runs say different things."
+    }
+  ],
+  "match_min": 0.7,
+  "sentence_bands": [
+    {
+      "min": 0.85,
+      "label": "Same meaning",
+      "level": "good",
+      "meaning": "The other run says the same thing."
+    },
+    {
+      "min": 0.7,
+      "label": "Similar / reworded",
+      "level": "fair",
+      "meaning": "The other run says something close, worded or detailed differently."
+    },
+    {
+      "min": -1.0,
+      "label": "No real match",
+      "level": "poor",
+      "meaning": "Only in this run: the other run has no sentence that says this."
+    }
+  ]
+}
