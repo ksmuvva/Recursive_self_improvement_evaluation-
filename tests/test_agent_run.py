@@ -3,7 +3,12 @@
 import json
 
 import pytest
-from openai.types.responses import ResponseFunctionToolCall
+from openai.types.responses import (
+    Response,
+    ResponseCompletedEvent,
+    ResponseCreatedEvent,
+    ResponseFunctionToolCall,
+)
 from reports import good_report
 
 from agents.items import ModelResponse
@@ -40,8 +45,17 @@ class ScriptedModel(Model):
                                         name=name, arguments=json.dumps(args))
         return ModelResponse(output=[call], usage=Usage(), response_id=None)
 
-    def stream_response(self, *args, **kwargs):
-        raise NotImplementedError
+    async def stream_response(self, system_instructions, input, model_settings, tools, output_schema,
+                              handoffs, tracing, *, previous_response_id=None, conversation_id=None,
+                              prompt=None):
+        """The runner streams, so the scripted call is sent as a created + completed stream."""
+        got = await self.get_response(system_instructions, input, model_settings, tools, output_schema,
+                                      handoffs, tracing, previous_response_id=previous_response_id,
+                                      conversation_id=conversation_id, prompt=prompt)
+        response = Response(id="resp_1", created_at=0, model="scripted", object="response", output=got.output,
+                            tool_choice="auto", tools=[], parallel_tool_calls=False)
+        yield ResponseCreatedEvent(type="response.created", response=response, sequence_number=0)
+        yield ResponseCompletedEvent(type="response.completed", response=response, sequence_number=1)
 
 
 def use_model(monkeypatch, model):
@@ -166,6 +180,7 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
     ])
     use_model(monkeypatch, model)
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
+    monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "fake-embedding")
     sources, summaries = sample_dirs
     outcome = await run_evaluation(
         RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",

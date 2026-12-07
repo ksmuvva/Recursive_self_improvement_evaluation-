@@ -70,7 +70,8 @@ def test_bands_come_from_the_config_and_are_easy_to_move(tmp_path):
     p.write_text(json.dumps({"model": "m", "bands": [{"min": 0.5, "label": "Low"}, {"min": 0.8, "label": "High"},
                                                      {"min": -1, "label": "Different"}]}))
     cfg = load_semantic_config(p)
-    assert cfg.model == "m" and cfg.band(0.85).label == "High" and cfg.band(0.6).label == "Low"
+    # A "model" in the settings file is ignored: the model comes only from .env or --embedding-model.
+    assert cfg.model == "" and cfg.band(0.85).label == "High" and cfg.band(0.6).label == "Low"
     assert load_semantic_config(tmp_path / "missing.json").band(0.95).label == "Almost the same"
 
 

@@ -57,6 +57,7 @@ async def semantic_judgment(ctx: RunContextWrapper[EvalContext], source_file: st
     if state.semantic_embedder is None:
         return "No embedding model is configured, so the runs cannot be compared."
 
+    state.say(f"embedding {len(runs)} runs of {source_file} with {getattr(state.semantic_embedder, 'model', '')}")
     report = await judge_runs(source_file, runs, state.semantic_embedder, cfg)
     report.page = page_name(source_file, report.runs, prefix="semantic_judgment")
     if state.workspace_root is not None:

@@ -118,7 +118,7 @@ async def score_summary(
         return f"Not rubric metrics: {', '.join(unknown)}. Metrics: {', '.join(state.rubric.metric_names)}."
 
     results = await run_scorer(state.rubric, source_text, summary_text, chosen,
-                               skills_dir=state.skills_dir, model=state.scorer_model)
+                               skills_dir=state.skills_dir, model=state.scorer_model, say=state.say)
     out = {"source_file": source_file, "summary_file": summary_file, "metrics": {}}
     for name, r in results.items():
         out["metrics"][name] = {

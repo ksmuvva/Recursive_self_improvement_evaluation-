@@ -55,7 +55,9 @@ class AgentOptions:
     citation_model: str | None = None  # None = the agent's model
     citation_reasoning: str | None = "high"  # reasoning effort for the citation judge
     semantic_config_path: Path | None = DEFAULT_SEMANTIC_CONFIG  # bands and model for semantic_judgment
-    embedding_model: str | None = None  # None = the model in the semantic judgment settings
+    embedding_model: str | None = None  # None = OPENAI_EMBEDDING_MODEL; neither set = semantic_judgment is off
+    skip_tools: frozenset[str] = frozenset()  # tools in tools/ that are switched off for this run
+    reasoning_summaries: bool = False  # ask the model for reasoning summaries (shown in the commentary)
     extra_tools: list[Tool] = field(default_factory=list)
     extra_instructions: str = ""
 
@@ -67,17 +69,37 @@ def resolve_mode(mode: Mode, platform: str = sys.platform) -> Literal["sandbox",
     return "local" if platform.startswith(("win", "cygwin", "msys")) else "sandbox"
 
 
+def _reasoning(options: AgentOptions):
+    """Ask for reasoning summaries, keeping the SDK's usual effort for the model.
+
+    OpenAI never returns a model's raw chain of thought; with this on, reasoning
+    models return a short summary of it, which the commentary prints. Some
+    accounts need a verified organization for summaries, so it is opt-in.
+    """
+    from agents.models import get_default_model
+    from agents.models.default_models import get_default_model_settings
+    from openai.types.shared import Reasoning
+
+    name = options.model if isinstance(options.model, str) and options.model else get_default_model()
+    base = get_default_model_settings(name).reasoning
+    effort = base.effort if base is not None and base.effort not in (None, "none") else "low"
+    return Reasoning(effort=effort, summary="auto")
+
+
 def _common_kwargs(options: AgentOptions, mode_tools: list[Tool], instructions: str) -> dict:
     kwargs = dict(
         name=AGENT_NAME,
         instructions=instructions + options.extra_instructions,
-        tools=[submit_evaluation, *mode_tools, *load_tools(options.tools_dir), *options.extra_tools],
+        tools=[submit_evaluation, *mode_tools,
+               *(t for t in load_tools(options.tools_dir) if t.name not in options.skip_tools),
+               *options.extra_tools],
         output_type=EvaluationReport,
         # The agent must act through tools on every turn, so the only way to finish is a
         # submission that passes the self-check (or the round limit). The agent decides
         # everything else: what to read, which tools and skills to use, and when to submit.
         tool_use_behavior=finish_when_accepted,
-        model_settings=ModelSettings(tool_choice="required", parallel_tool_calls=False),
+        model_settings=ModelSettings(tool_choice="required", parallel_tool_calls=False,
+                                     reasoning=_reasoning(options) if options.reasoning_summaries else None),
         reset_tool_choice=False,
     )
     if options.model:

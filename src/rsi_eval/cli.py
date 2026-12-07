@@ -7,10 +7,13 @@ import asyncio
 from pathlib import Path
 
 from .agent import AgentOptions, resolve_mode
+from .commentary import Commentary
 from .discovery import list_skills, load_tools
 from .documents import supported_extensions
+from .env import EMBEDDING_MODEL_ENV, load_env_file
 from .rubric import DEFAULT_RUBRIC, load_rubric
 from .runner import RunSettings, run_evaluation
+from .semantic_judgment import resolve_embedding_model
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -44,14 +47,34 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--citation-reasoning", default="high", choices=["low", "medium", "high"],
                    help="Reasoning effort for the citation judge")
     p.add_argument("--semantic-config", type=Path, default=Path("rubric") / "semantic_judgment.json",
-                   help="Bands and embedding model for the semantic_judgment tool")
+                   help="Bands for the semantic_judgment tool")
     p.add_argument("--embedding-model", default=None,
-                   help="Embedding model for semantic_judgment (default: the one in --semantic-config)")
+                   help=f"Embedding model for semantic_judgment (default: {EMBEDDING_MODEL_ENV} in .env). "
+                        "With neither set, semantic judgment does not run.")
+    p.add_argument("--env-file", type=Path, default=Path(".env"),
+                   help="Settings file read at start (default: .env). Variables already set in the shell win.")
+    p.add_argument("--quiet", action="store_true", help="Do not show the live commentary while the agent works")
+    p.add_argument("--show-reasoning", action="store_true",
+                   help="Ask a reasoning model (gpt-5.x, o-series) for reasoning summaries and show them in the "
+                        "commentary. Some OpenAI accounts need a verified organization for this.")
     return p
+
+
+def semantic_status(tool_names: list[str], cli_model: str | None) -> str | None:
+    """One line saying whether semantic judgment will run, and with which model."""
+    if "semantic_judgment" not in tool_names:
+        return None
+    model = resolve_embedding_model(cli_model)
+    if model is None:
+        return (f"Semantic judgment: skipped ({EMBEDDING_MODEL_ENV} is not set in .env). "
+                "Not an error; the report will say it did not run.")
+    where = "--embedding-model" if (cli_model or "").strip() else EMBEDDING_MODEL_ENV
+    return f"Semantic judgment: on, embedding model {model} (from {where})"
 
 
 def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(argv)
+    load_env_file(args.env_file)
     for folder in (args.source, args.summaries):
         if not folder.is_dir():
             raise SystemExit(f"Not a folder: {folder}")
@@ -67,6 +90,12 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Rubric: {rubric.name} ({', '.join(rubric.metric_names)})")
     print(f"Mode: {resolve_mode(args.mode)}")
     print(f"Readable formats: {', '.join(supported_extensions())}")
+    status = semantic_status([t.name for t in tools], args.embedding_model)
+    if status:
+        print(status)
+    commentary = Commentary(enabled=not args.quiet)
+    if not args.quiet:
+        print("Live commentary below (--quiet turns it off). '->' = tool the agent calls, '<-' = what it returned.")
 
     outcome = asyncio.run(
         run_evaluation(
@@ -91,7 +120,9 @@ def main(argv: list[str] | None = None) -> None:
                 citation_reasoning=args.citation_reasoning,
                 semantic_config_path=args.semantic_config,
                 embedding_model=args.embedding_model,
+                reasoning_summaries=args.show_reasoning,
             ),
+            commentary=commentary,
         )
     )
     print(f"Self-check submissions: {outcome.attempts}")

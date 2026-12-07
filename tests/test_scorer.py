@@ -61,9 +61,13 @@ def texts(inv):
 async def test_scorer_follows_the_skill_and_gets_one_correction(rubric, inv):
     wrong = RUN2["consistency"].model_copy(update={"score": 4})  # three major errors allow 1 to 2
     model = FakeScorer({"consistency": [wrong, RUN2["consistency"]]})
+    said = []
     result = await score_metric(rubric.metric("consistency"), rubric, *texts(inv),
-                                skills_dir=ROOT / "skills", model=model)
+                                skills_dir=ROOT / "skills", model=model, say=said.append)
     assert result.tries == 2 and result.problems == []
+    assert said == ["consistency: scoring with its skill", "consistency: 4 (allowed 1 to 2), 1 check problem(s)",
+                    "consistency: scoring with its skill (correction 1)",
+                    "consistency: 2 (allowed 1 to 2), checks passed"]  # the live commentary
     assert result.score.score == 2 and result.allowed == "1 to 2"
     instructions, first_input = model.seen[0]
     assert "# Consistency (SME metric)" in instructions  # the metric's skill is the procedure

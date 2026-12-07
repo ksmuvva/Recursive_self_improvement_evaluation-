@@ -307,6 +307,7 @@ def render_html(
     citations: list | None = None,
     consistency: list | None = None,
     semantic: list | None = None,
+    semantic_skipped: str | None = None,
     title: str = "Summary evaluation report",
     generated_at: str | None = None,
 ) -> str:
@@ -352,6 +353,9 @@ def render_html(
         body.append(_consistency_section(consistency))
     if semantic:
         body.append(_semantic_section(semantic))
+    elif semantic_skipped:
+        body.append('<h2>Semantic judgment across runs</h2>'
+                    f'<div class="card"><p><b>Not run.</b> {_e(semantic_skipped)}</p></div>')
 
     if report.unmatched_sources or report.unmatched_summaries:
         items = [f"<li>Source with no summary: {_e(s)}</li>" for s in report.unmatched_sources]

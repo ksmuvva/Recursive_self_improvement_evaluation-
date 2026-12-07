@@ -220,6 +220,8 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
     lines += citation_markdown(list(ctx.citation_results.values()))
     lines += consistency_markdown(list(ctx.consistency_results.values()))
     lines += semantic_markdown(list(ctx.semantic_results.values()))
+    if getattr(ctx, "semantic_skipped", None):
+        lines += ["## Semantic judgment across runs", "", f"**Not run.** {ctx.semantic_skipped}", ""]
 
     if report.unmatched_sources or report.unmatched_summaries:
         lines += ["## Unmatched files", ""]
