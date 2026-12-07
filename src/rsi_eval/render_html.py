@@ -259,18 +259,25 @@ def _consistency_section(results: list) -> str:
 
 
 def _semantic_section(results: list) -> str:
-    """Semantic judgment: per source, every run against every run by cosine similarity."""
+    """Semantic judgment: per source, what each pair of runs has in common and what is in one run only.
+
+    The comparison in short and the differences are shown here; every sentence side by
+    side is on the tool's own page, which this section links to.
+    """
     from .semantic_judgment import SEMANTIC_CSS, matrix_table, pair_section
 
     out = ["<h2>Semantic judgment across runs</h2>",
-           '<p class="muted">Cosine similarity of the runs\' embeddings (1 = same meaning). The runs are compared '
-           "with each other only, not with the source.</p>", f"<style>{SEMANTIC_CSS}</style>"]
+           '<p class="muted">Every sentence of each run is checked against the other run: does the other run '
+           "state the same point? The runs are compared with each other only, not with the source.</p>",
+           f"<style>{SEMANTIC_CSS}</style>"]
     for r in results:
-        page = f' · full page: <a href="{_e(r.page)}">{_e(r.page)}</a>' if r.page else ""
+        page = (f' · every sentence, side by side: <a href="{_e(r.page)}">{_e(r.page)}</a>' if r.page else "")
+        models = r.model + (f" · verdicts: {r.judge_model}" if r.judge_model else "")
         out.append(f'<div class="card"><h3>{_e(r.source_file)}: {_e(" vs ".join(r.runs))}</h3>'
-                   f'<div class="muted">{_e(", ".join(r.summary_files))} · {_e(r.model)}{page}</div>'
-                   + matrix_table(r) + "".join(pair_section(p) for p in r.pairs)
-                   + (f"<p><b>Errors:</b> {_e('; '.join(r.errors))}</p>" if r.errors else "") + "</div>")
+                   f'<div class="muted">{_e(", ".join(r.summary_files))} · {_e(models)}{page}</div>'
+                   + (matrix_table(r) if len(r.pairs) > 1 else "")
+                   + "".join(pair_section(p, full=False) for p in r.pairs)
+                   + (f"<p><b>Problems:</b> {_e(' '.join(r.errors))}</p>" if r.errors else "") + "</div>")
     return "".join(out)
 
 

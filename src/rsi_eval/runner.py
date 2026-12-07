@@ -82,16 +82,24 @@ def _set_up_citations(context: EvalContext, options: AgentOptions) -> None:
 
 
 def _set_up_semantic(context: EvalContext, options: AgentOptions) -> AgentOptions:
-    """Load the bands and the embedding model when the semantic_judgment tool is in use.
+    """Load the settings and the models when the semantic_judgment tool is in use.
 
     The tool runs only when an embedding model is configured (OPENAI_EMBEDDING_MODEL
     in .env, or --embedding-model). Without one it is taken away from the agent, the
     self-check stops asking for it, and the reports say it did not run. Not an error.
+
+    The chat model that gives the verdict for each sentence is the agent's own model
+    (--model, else the Agents SDK default). ``"judge": false`` in the settings turns
+    it off; the verdicts then come from the embeddings alone.
     """
+    import os
+
+    from agents.models import get_default_model
+
+    from . import semantic_judgment
     from .discovery import load_tools
     from .semantic_judgment import (
         SKIPPED_NO_MODEL,
-        OpenAIEmbedder,
         load_semantic_config,
         resolve_embedding_model,
     )
@@ -110,7 +118,11 @@ def _set_up_semantic(context: EvalContext, options: AgentOptions) -> AgentOption
     if model:
         context.semantic_config.model = model
     if context.semantic_embedder is None:
-        context.semantic_embedder = OpenAIEmbedder(model)
+        context.semantic_embedder = semantic_judgment.OpenAIEmbedder(model)
+    if context.semantic_judge is None and context.semantic_config.judge:
+        chat_model = options.model if isinstance(options.model, str) and options.model else get_default_model()
+        context.semantic_judge = semantic_judgment.OpenAIJudge(
+            chat_model, effort=os.getenv("OPENAI_REASONING_EFFORT") or None)
     return options
 
 

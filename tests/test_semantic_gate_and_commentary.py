@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from reports import good_report
-from test_agent_run import ScriptedModel, _FakeEmbedder, submit, use_model
+from test_agent_run import ScriptedModel, _FakeEmbedder, _FakeJudge, submit, use_model
 
 from rsi_eval.agent import AgentOptions
 from rsi_eval.cli import _parser, semantic_status
@@ -64,6 +64,7 @@ async def _run(mode, sample_dirs, tmp_path, monkeypatch, calls, commentary=None)
     model = ScriptedModel(calls)
     use_model(monkeypatch, model)
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
+    monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIJudge", _FakeJudge)
     sources, summaries = sample_dirs
     outcome = await run_evaluation(
         RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
@@ -100,6 +101,7 @@ async def test_with_an_embedding_model_semantic_judgment_runs(mode, sample_dirs,
     payload = json.loads(outcome.report_json.read_text())
     assert payload["semantic_judgment_skipped"] is None
     assert payload["semantic_judgment"][0]["model"] == "fake-embedding"
+    assert payload["semantic_judgment"][0]["judge_model"] == "fake-chat"  # the verdicts come from the chat model
     assert "Not run." not in outcome.report_html.read_text()
 
 
@@ -130,7 +132,8 @@ async def test_the_agent_run_is_narrated_line_by_line(mode, sample_dirs, tmp_pat
     assert "-> find_evaluation_cases: finding the sources and their summary runs" in text
     assert "-> semantic_judgment: comparing the meaning of the runs of solar_report.md" in text
     assert "   embedding 2 runs of solar_report.md with fake-embedding" in text  # from inside the tool
-    assert "<- semantic_judgment: Run1 vs Run2: cosine" in text
+    assert "; verdicts from fake-chat" in text
+    assert "<- semantic_judgment: Run1 vs Run2: overall score 1.00 (Same), 0 only in Run1, 0 only in Run2" in text
     assert "<- submit_evaluation: self-check passed, report accepted" in text
     assert all(line.startswith("[") and line.isascii() for line in lines)
 

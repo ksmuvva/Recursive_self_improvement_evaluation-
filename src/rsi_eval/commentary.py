@@ -119,7 +119,10 @@ def describe_output(name: str, output: Any) -> str:
     elif name == "find_evaluation_cases" and text:
         said = clip(text.splitlines()[0])
     elif name == "semantic_judgment" and isinstance(data, dict) and "pairs" in data:
-        said = "; ".join(f"{p['runs']}: cosine {p['overall_cosine']:.2f} ({p['band']})" for p in data["pairs"])
+        said = "; ".join(
+            f"{p['runs']}: overall score {p['overall_score']:.2f} ({p['result']}), "
+            + ", ".join(f"{len(v)} only in {k[len('only_in_'):]}" for k, v in p.items() if k.startswith("only_in_"))
+            for p in data["pairs"])
     elif name == "allowed_score_range" and text:
         said = text.splitlines()[0]
     if said is None:

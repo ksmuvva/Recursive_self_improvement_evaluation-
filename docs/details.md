@@ -342,35 +342,64 @@ It uses the same model and reasoning options as tool two.
 
 When one source has two or more summaries, `semantic_judgment`
 (`tools/semantic_judgment.py`, code in `src/rsi_eval/semantic_judgment.py`)
-measures how close the runs are in meaning. The runs are compared **with each
+checks whether the runs say the same things. The runs are compared **with each
 other only, never with the source**. Every pair is compared (Run1 vs Run2, Run1
-vs Run3, Run2 vs Run3, ...).
+vs Run3, Run2 vs Run3, ...), and every line of each run is compared:
 
 1. Code splits each run into sentences and leaves out citations (tool three
-   compares those) and short `Label: value` fields.
-2. Each run, and each sentence, is turned into an embedding with the OpenAI
-   embeddings API, using the model in `OPENAI_EMBEDDING_MODEL` (e.g.
-   `text-embedding-3-small`) and `OPENAI_API_KEY`.
-   **There is no vector database or embedding store**: vectors are held in memory
-   for one run and then dropped. Cosine similarity is plain Python.
-3. For every pair of runs it reports:
-   - **overall similarity**: the whole of one run against the whole of the other;
-   - **sentence by sentence**: each sentence against its closest sentence in the
-     other run, labelled *Same meaning*, *Similar / reworded* or *No real match*;
-   - **average sentence similarity** and **coverage** (share of sentences with a
-     match) in both directions, and the sentences that are **only in one run**.
+   compares those). Lines too short to carry a meaning of their own (ids, dates,
+   `Label: value` fields) are set apart and compared **word for word**.
+2. Each sentence is turned into an embedding with the OpenAI embeddings API,
+   using the model in `OPENAI_EMBEDDING_MODEL` (e.g. `text-embedding-3-small`)
+   and `OPENAI_API_KEY`. **There is no vector database or embedding store**:
+   vectors are held in memory for one run and then dropped. Cosine similarity is
+   plain Python. The cosine gives each sentence its nearest sentence in the
+   other run and a similarity figure.
+3. The **chat model** (the agent's own model) reads both runs and gives the
+   verdict for every sentence: the other run states the same point (*Same
+   meaning*), states part of it or with a different detail (*Partly the same*,
+   with a few words on what differs), or does not state it (*Only in this
+   run*). A point may sit inside a longer sentence in the other run.
+4. For every pair of runs it reports an **overall semantic similarity score**
+   from 0 to 1; per run, how many sentences are same, partly and only in that
+   run; the sentences only in one run; the partly stated ones; and the short
+   lines that differ. The page lists every sentence of each run.
 
-Why both levels: two summaries of the same source usually score high as wholes
-even when one leaves out or adds facts, so the overall figure alone hides where
-runs differ. Cosine measures closeness of meaning; it does not reliably catch a
-contradiction ("costs fell" vs "costs rose" can still score high) or say which
-run is right. Use tool three and the SME consistency metric for that.
+The overall score is the average over every sentence of both runs: a sentence
+counts 1 when the other run also states it, `partly_weight` (0.5) when it states
+it only partly, and 0 when it does not. So 1 means the runs say the same things
+and 0 means they have nothing in common. Each run also gets its own score (the
+same average over its sentences): how much of that run is in the other. The
+cosine of the two whole texts is not used as the score: two summaries of one
+source score about 0.99 there whatever they leave out.
 
-The bands are in `rubric/semantic_judgment.json` (`bands` for whole runs,
-`sentence_bands` and `match_min` for sentences), so cut-offs change without code.
-The defaults (0.90 almost the same, 0.75 similar, 0.60 partly similar, 0.50 low,
-below 0.50 very low; sentences 0.85 same, 0.70 reworded) are a starting point:
-calibrate them on a few pairs you already know are the same or different.
+Why a chat model gives the verdict: closeness cannot tell that a stock sentence
+("This may warrant review.") refers to a different issue in each run, or that a
+sentence is new when it resembles others on the same subject. On a real pair of
+runs checked by three readers, the cosine alone found at most 3 of the 14
+sentences that were in one run only; the chat model found 12 to 14 of them
+over four runs. Its verdicts vary a little from run to run; the overall score
+stayed within 0.78 to 0.79.
+`"judge": false` in the settings leaves the verdict to the cosine, and so does a
+failed call (for the sentences it covered); the reports say when that happened.
+
+Why the similarity is rescaled: embedding models do not use the whole 0 to 1
+range. With `text-embedding-ada-002`, two unrelated sentences from the same case
+score about 0.8, so a fixed cut-off of 0.7 matches everything. The tool measures
+that level for each pair of runs (the median cosine of sentence pairs that are
+not each other's best match) and counts similarity from there: 0 = unrelated,
+1 = the same wording. `"calibrate": false` turns this off.
+
+A result says whether a point is in the other run, not which run is right. Use
+tool three and the SME consistency metric for that.
+
+The words and cut-offs are in `rubric/semantic_judgment.json`: `bands` for the
+overall score (1.00 same, 0.75 and above almost the same, 0.55 and above some
+difference, below 0.55 a lot of difference), `partly_weight` for what a partly
+stated sentence counts, and `sentence_bands` for one sentence (same, partly,
+only). The `min` values of
+`sentence_bands` and `match_min` are similarity cut-offs used only when there is
+no verdict from the chat model.
 
 The page is written to `output/semantic_judgment_<source>_run1_run2.html` and is
 also in the run's HTML, Markdown and JSON reports. The self-check asks the agent
@@ -466,7 +495,7 @@ src/rsi_eval/
   citations.py     tool two's exact parts: find, expand and fetch citations, count precision
   citation_judge.py tool two's model part: the DSPy citation check
   citation_consistency.py tool three: the DSPy run-vs-run comparison and its HTML table
-  semantic_judgment.py tool four: embeddings in memory, cosine per pair of runs and per sentence
+  semantic_judgment.py tool four: every sentence of a run against the other run (chat model verdict, embedding similarity)
   leaks.py         the leak scan: pattern hits in a summary, each checked against the source
   skill_builder.py writes skills/*/SKILL.md from the rubric and rubric/skill_guidance.json
   runner.py        builds the workspace, runs the agent, saves outputs and memory
@@ -478,7 +507,7 @@ src/rsi_eval/
 rubric/            sme_metrics.json: the SME metrics, anchors, steps, verdict rule and leak checks;
                    skill_guidance.json: the hand-written parts of the generated skills;
                    citations.json: the citation format tool two reads;
-                   semantic_judgment.json: bands for tool four (the model is in .env)
+                   semantic_judgment.json: words and cut-offs for tool four (the embedding model is in .env)
 tools/             evaluation_cases.py (tool one), citation_precision.py (tool two),
                    citation_consistency.py (tool three), semantic_judgment.py (tool four),
                    html_report.py; add your own tools here

@@ -1,58 +1,55 @@
 {
-  "_comment": "Settings for the semantic_judgment tool. bands: whole run vs whole run. sentence_bands: one sentence vs its closest sentence in the other run. A value gets the first band whose min it reaches. match_min: a sentence counts as matched (for coverage) when its closest sentence reaches this. Calibrate on a few pairs you already know are the same or different. The embedding model is not set here: put OPENAI_EMBEDDING_MODEL in .env (no model = the tool does not run).",
+  "_comment": "Settings for the semantic_judgment tool. The overall score of two runs is the average over every sentence of both runs: 1 when the other run also states the sentence, partly_weight when it states it only partly, 0 when it does not; so 1 = the runs say the same things and 0 = nothing in common. bands: the words for that score; a score gets the first band whose min it reaches. judge: true = the chat model reads both runs and gives the verdict for every sentence (same / partly / only in this run); false = the verdict comes from the embeddings alone, which can miss a difference. sentence_bands: the words for one sentence's result, in the order same, partly, only; their mins and match_min are similarity cut-offs used only when there is no verdict from the chat model. calibrate: true = the similarity is counted from the level two unrelated sentences score with this embedding model (0) up to the same wording (1), so the cut-offs mean the same for every model. The embedding model is not set here: put OPENAI_EMBEDDING_MODEL in .env (no model = the tool does not run).",
+  "judge": true,
+  "calibrate": true,
+  "partly_weight": 0.5,
   "strip_citations": true,
   "max_words_per_chunk": 2000,
   "bands": [
     {
-      "min": 0.9,
-      "label": "Almost the same",
+      "min": 0.995,
+      "label": "Same",
       "level": "good",
-      "meaning": "The runs say almost the same thing."
+      "meaning": "The runs say the same things."
     },
     {
       "min": 0.75,
-      "label": "Similar",
+      "label": "Almost the same",
       "level": "good",
-      "meaning": "Same overall meaning, some wording or detail differs."
+      "meaning": "The runs say nearly the same. A few points differ or are in one run only."
     },
     {
-      "min": 0.6,
-      "label": "Partly similar",
+      "min": 0.55,
+      "label": "Some difference",
       "level": "fair",
-      "meaning": "Same topic, but the runs differ in what they say. Worth a look."
-    },
-    {
-      "min": 0.5,
-      "label": "Low similarity",
-      "level": "poor",
-      "meaning": "The runs differ a lot in meaning."
+      "meaning": "The runs share most points but differ on several. Worth a look."
     },
     {
       "min": -1.0,
-      "label": "Very low similarity",
+      "label": "A lot of difference",
       "level": "poor",
-      "meaning": "The runs say different things."
+      "meaning": "The runs differ on many points."
     }
   ],
-  "match_min": 0.7,
+  "match_min": 0.35,
   "sentence_bands": [
     {
-      "min": 0.85,
+      "min": 0.6,
       "label": "Same meaning",
       "level": "good",
-      "meaning": "The other run says the same thing."
+      "meaning": "The other run states this point."
     },
     {
-      "min": 0.7,
-      "label": "Similar / reworded",
+      "min": 0.35,
+      "label": "Partly the same",
       "level": "fair",
-      "meaning": "The other run says something close, worded or detailed differently."
+      "meaning": "The other run states part of this, or states it with a different detail."
     },
     {
       "min": -1.0,
-      "label": "No real match",
+      "label": "Only in this run",
       "level": "poor",
-      "meaning": "Only in this run: the other run has no sentence that says this."
+      "meaning": "The other run does not state this point."
     }
   ]
 }

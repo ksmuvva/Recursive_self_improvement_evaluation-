@@ -58,9 +58,11 @@ class EvalContext:
     consistency_judge: Any = None
     consistency_required: bool = False  # the citation_consistency tool is loaded
     consistency_results: dict[str, Any] = field(default_factory=dict)
-    # Semantic judgment (tool four): the embedding settings and model, and the results per source
+    # Semantic judgment (tool four): the settings, the embedding model, the chat model that
+    # gives the verdicts (None = verdicts from the embeddings alone), and the results per source
     semantic_config: Any = None
     semantic_embedder: Any = None
+    semantic_judge: Any = None
     semantic_required: bool = False  # the semantic_judgment tool is loaded
     semantic_results: dict[str, Any] = field(default_factory=dict)
     semantic_skipped: str | None = None  # why semantic judgment did not run (no embedding model set)

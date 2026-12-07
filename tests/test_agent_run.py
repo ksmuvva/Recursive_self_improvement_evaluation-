@@ -88,6 +88,18 @@ class _FakeEmbedder:
         return [[1.0, float(len(t) % 7)] for t in texts]
 
 
+class _FakeJudge:
+    """Stands in for the chat model that gives the verdicts: every sentence is in the other run."""
+
+    def __init__(self, model, **kwargs):
+        self.model = "fake-chat"
+
+    async def judge(self, this, other):
+        from rsi_eval.semantic_judgment import Verdict
+
+        return {n: Verdict(n=n, label="same", match=[1]) for n in range(1, len(this) + 1)}, []
+
+
 @pytest.mark.parametrize("mode", ["sandbox", "local"])
 async def test_agent_revises_until_self_check_passes(mode, sample_dirs, tmp_path, monkeypatch):
     flawed = good_report()
@@ -180,6 +192,7 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
     ])
     use_model(monkeypatch, model)
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
+    monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIJudge", _FakeJudge)
     monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "fake-embedding")
     sources, summaries = sample_dirs
     outcome = await run_evaluation(

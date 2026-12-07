@@ -95,36 +95,56 @@ def consistency_markdown(results: list) -> list[str]:
 
 
 def semantic_markdown(results: list) -> list[str]:
-    """Semantic judgment: the cosine similarity of every pair of runs, per source."""
+    """Semantic judgment: for every pair of runs, how many sentences both state and which are in one only."""
     if not results:
         return []
     lines = ["## Semantic judgment across runs", "",
-             "Each pair of runs is compared by the cosine similarity of their embeddings (1 = same meaning). "
-             "The runs are compared with each other only, not with the source.", "",
-             "| Source | Pair | Overall cosine | Band | Avg sentence A→B / B→A | Coverage A / B |",
-             "|---|---|---|---|---|---|"]
+             "Every sentence of each run is checked against the other run: does the other run state the same "
+             "point? The runs are compared with each other only, not with the source. The overall score is the "
+             "average over all sentences of both runs (same = 1, partly less, only in one run = 0): 1 = the "
+             "runs say the same things, 0 = nothing in common. Counts are sentences: same / partly / only in "
+             "that run.", "",
+             "| Source | Pair | Overall score | Result | Run A: same / partly / only (score) | "
+             "Run B: same / partly / only (score) | Verdicts by |",
+             "|---|---|---|---|---|---|---|"]
+
+    def counts(p, run: str, score: float | None) -> str:
+        return (" / ".join(str(len(p.having(run, s))) for s in ("same", "partial", "only"))
+                + (f" ({score:.2f})" if score is not None else ""))
+
     for r in results:
         for p in r.pairs:
-            lines.append(f"| {_cell(r.source_file)} | {p.run_a} vs {p.run_b} | {p.cosine:.2f} | {_cell(p.band)} | "
-                         f"{_num(p.avg_a_to_b)} / {_num(p.avg_b_to_a)} | "
-                         f"{_pct(p.coverage_a)} / {_pct(p.coverage_b)} |")
+            by = p.judge_model or "embeddings only"
+            if p.judge_model and p.by_embeddings:
+                by += f" ({p.by_embeddings} sentence(s) by embeddings only)"
+            score = "n/a" if p.score is None else f"{p.score:.2f}"
+            lines.append(f"| {_cell(r.source_file)} | {p.run_a} vs {p.run_b} | **{score}** | {_cell(p.band)} | "
+                         f"{counts(p, p.run_a, p.score_a)} | {counts(p, p.run_b, p.score_b)} | {_cell(by)} |")
         for e in r.errors:
-            lines.append(f"| {_cell(r.source_file)} | error | | {_cell(e)} | | |")
+            lines.append(f"| {_cell(r.source_file)} | problem | | {_cell(e)} | | | |")
     lines.append("")
     for r in results:
         for p in r.pairs:
-            for run, items in ((p.run_a, p.only_in_a), (p.run_b, p.only_in_b)):
-                if items:
-                    lines.append(f"Only in {run} ({r.source_file}, {p.run_a} vs {p.run_b}):")
-                    lines += [f"- {_cell(m.sentence)}" for m in items]
+            for run, other in ((p.run_a, p.run_b), (p.run_b, p.run_a)):
+                only = p.having(run, "only")
+                if only:
+                    lines.append(f"Only in {run}, not stated by {other} ({r.source_file}):")
+                    lines += [f"- {_cell(m.sentence)}" for m in only]
                     lines.append("")
+                partly = p.having(run, "partial")
+                if partly:
+                    lines.append(f"In {run}, only partly stated by {other} ({r.source_file}):")
+                    lines += [f"- {_cell(m.sentence)}" + (f" ({_cell(m.note)})" if m.note else "") for m in partly]
+                    lines.append("")
+            different = p.short_differences
+            if different:
+                lines.append(f"Short lines that differ ({r.source_file}, {p.run_a} vs {p.run_b}):")
+                lines += [f"- {_cell(s.line)}: {p.run_a} {_cell(s.a) or 'does not have it'}; "
+                          f"{p.run_b} {_cell(s.b) or 'does not have it'}" for s in different]
+                lines.append("")
         if r.page:
-            lines += [f"Full page: `output/{r.page}`", ""]
+            lines += [f"Every sentence, side by side: `output/{r.page}`", ""]
     return lines
-
-
-def _num(x: float | None) -> str:
-    return "n/a" if x is None else f"{x:.2f}"
 
 
 def _verdict(verdict: str, unreliable: bool) -> str:
