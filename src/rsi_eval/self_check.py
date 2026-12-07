@@ -28,7 +28,7 @@ from .cases import is_metadata_field, split_sentences
 from .citations import has_citations
 from .inventory import Inventory
 from .report import CriterionScore, EvaluationReport, unreliable_runs  # noqa: F401
-from .rubric import Metric, Rubric
+from .rubric import SEVERITIES, LeakChecks, Metric, Rubric
 
 SUBMIT_TOOL_NAME = "submit_evaluation"
 
@@ -137,9 +137,11 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
                     problems.append(f"{where}: score for '{s.criterion}' is {s.score}; use 1 to 5.")
                 problems.extend(_reasoning_problems(where, s))
                 metric = ctx.rubric.metric(s.criterion) if ctx.rubric is not None else None
-                problems.extend(_finding_problems(where, s, metric, summary_text, source_text))
+                leaks = ctx.rubric.leak_checks if ctx.rubric is not None else None
+                problems.extend(_finding_problems(where, s, metric, summary_text, source_text, leaks))
             if ctx.rubric is not None:
                 problems.extend(_rubric_problems(where, run.scores, run.verdict, ctx.rubric))
+                problems.extend(_no_claim_problems(where, run.scores, ctx.rubric.leak_checks))
             for i, issue in enumerate(run.issues, 1):
                 if issue.summary_quote and not _quote_found(issue.summary_quote, summary_text):
                     problems.append(
@@ -252,7 +254,8 @@ def _sentences(text: str) -> list[str]:
 
 
 def check_findings(
-    label: str, findings: list, metric: Metric | None, summary_text: str, source_text: str | None
+    label: str, findings: list, metric: Metric | None, summary_text: str, source_text: str | None,
+    leaks: LeakChecks | None = None,
 ) -> tuple[list[str], list[tuple[str, str]] | None]:
     """Check findings against the texts and the metric's labels.
 
@@ -287,6 +290,7 @@ def check_findings(
             if rule == "required" and not (getattr(f, field) or "").strip():
                 problems.append(f"{label} finding {i} ('{lb.name}') needs a {field}.")
         pairs.append((lb.name, f.severity))
+        problems.extend(_leak_finding_problems(f"{label} finding {i}", f, lb.name, metric, source_text, leaks))
 
     if scoring.required_labels_any and not any(n in scoring.required_labels_any for n, _ in pairs):
         problems.append(f"{label} has no findings of the kind this metric is built on "
@@ -302,16 +306,60 @@ def check_findings(
     return problems, pairs
 
 
+def _leak_finding_problems(
+    where: str, f, label: str, metric: Metric, source_text: str | None, leaks: LeakChecks | None
+) -> list[str]:
+    """A leak is judged against the source, and some leaks have a minimum severity."""
+    kind = leaks.kind_for_label(metric.name, label) if leaks is not None else None
+    if kind is None:
+        return []
+    problems = []
+    quote = (f.summary_quote or "").strip()
+    if quote and source_text and _quote_found(quote, source_text):
+        problems.append(f"{where} ('{label}') quotes text that is in the source, so it is not a leak: "
+                        f"\"{quote[:120]}\". Drop the finding, or quote only the words the source does not hold.")
+    if (f.severity in SEVERITIES and kind.min_severity in SEVERITIES
+            and SEVERITIES.index(f.severity) < SEVERITIES.index(kind.min_severity)):
+        problems.append(f"{where} ('{label}') is {f.severity}, but a {kind.title.lower()} is at least "
+                        f"{kind.min_severity}.")
+    return problems
+
+
+def _no_claim_problems(where: str, scores: list[CriterionScore], leaks: LeakChecks | None) -> list[str]:
+    """``not_a_claim`` may only cover words that a leak finding under another metric records."""
+    if leaks is None:
+        return []
+    leak_quotes = [_normalise(f.summary_quote).strip(" .\"'")
+                   for s in scores for f in s.findings
+                   if f.summary_quote and leaks.kind_for_label(s.criterion.strip().lower(), f.label.strip().lower())]
+    leak_quotes = [q for q in leak_quotes if q]
+    problems = []
+    for s in scores:
+        if s.criterion.strip().lower() != leaks.no_claim_metric:
+            continue
+        for i, f in enumerate(s.findings, 1):
+            if f.label.strip().lower() != leaks.no_claim_label:
+                continue
+            q = _normalise(f.summary_quote or "").strip(" .\"'")
+            if not q or not any(q in lq or lq in q for lq in leak_quotes):
+                names = ", ".join(f"'{k.label}' ({k.metric})" for k in leaks.kinds)
+                problems.append(f"{where}: '{s.criterion}' finding {i} ('{leaks.no_claim_label}') covers text that "
+                                f"no leak finding records. Use it only for leaked words recorded as {names}; "
+                                f"anything else is a claim to classify.")
+    return problems
+
+
 def describe_range(lo: int, hi: int) -> str:
     return str(lo) if lo == hi else f"{lo} to {hi}"
 
 
 def _finding_problems(
-    where: str, s: CriterionScore, metric: Metric | None, summary_text: str, source_text: str | None
+    where: str, s: CriterionScore, metric: Metric | None, summary_text: str, source_text: str | None,
+    leaks: LeakChecks | None = None,
 ) -> list[str]:
     """Check the evidence behind one score, and that the score is one the evidence allows."""
     label = f"{where}: '{s.criterion}'"
-    problems, pairs = check_findings(label, s.findings, metric, summary_text, source_text)
+    problems, pairs = check_findings(label, s.findings, metric, summary_text, source_text, leaks)
     if pairs is None:
         return problems
     (lo, hi), rule, counts = metric.scoring.allowed_range(pairs)

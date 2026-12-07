@@ -111,6 +111,52 @@ class Metric(BaseModel):
     scoring: Scoring | None = None
 
 
+class LeakPattern(BaseModel):
+    """A regular expression that flags text a summary may have leaked (searched case-insensitively)."""
+
+    kind: str  # the LeakKind name it signals
+    pattern: str
+    why: str
+
+
+class LeakKind(BaseModel):
+    """One kind of leak, and the existing metric and finding label it is scored under."""
+
+    name: str
+    title: str
+    metric: str
+    label: str
+    issue_kind: str
+    definition: str
+    examples: list[str]
+    not_this: str
+    severity: dict[str, str]
+    min_severity: str = "minor"  # the self-check rejects a lower severity
+
+
+class LeakChecks(BaseModel):
+    """Instruction and prompt leaks: no new metric, only how to find them and where they are scored."""
+
+    skill: str
+    purpose: str
+    kinds: list[LeakKind]
+    source_rule: str
+    not_a_leak: list[str]
+    format_hints: dict[str, str]
+    code_scan: str
+    patterns: list[LeakPattern] = Field(default_factory=list)
+    # The ok label that covers leaked text in a metric that checks every sentence (consistency),
+    # so one leak does not count against two metrics. It must quote text a leak finding quotes.
+    no_claim_metric: str = "consistency"
+    no_claim_label: str = "not_a_claim"
+
+    def kind(self, name: str) -> LeakKind | None:
+        return next((k for k in self.kinds if k.name == name), None)
+
+    def kind_for_label(self, metric: str, label: str) -> LeakKind | None:
+        return next((k for k in self.kinds if k.metric == metric and k.label == label), None)
+
+
 class VerdictRule(BaseModel):
     description: str
     pass_if_all_at_least: int
@@ -132,6 +178,7 @@ class Rubric(BaseModel):
     scale: Scale
     verdict_rule: VerdictRule
     metrics: list[Metric]
+    leak_checks: LeakChecks | None = None
 
     @property
     def metric_names(self) -> list[str]:

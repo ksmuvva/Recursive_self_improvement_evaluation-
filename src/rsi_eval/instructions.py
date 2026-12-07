@@ -123,6 +123,13 @@ def rubric_section(rubric) -> str:
         " the SME assessment steps, the finding labels, the severity definitions, the scoring rules"
         " that turn findings into an allowed score range, boundary cases, edge cases and a worked example.",
     ]
+    leaks = getattr(rubric, "leak_checks", None)
+    if leaks is not None:
+        owners = ", ".join(f"{k.title.lower()} as `{k.label}` under `{k.metric}`" for k in leaks.kinds)
+        lines.append(
+            f"Leaks are findings, not a metric: record {owners}. `score_summary` gives those scorers"
+            f" a code leak scan; to check by hand, load the skill `{leaks.skill}`. Text the source"
+            " itself contains is never a leak.")
     if rubric.principles:
         lines += ["", "Scoring principles:"] + [f"- {p}" for p in rubric.principles]
     return "\n".join(lines) + "\n"

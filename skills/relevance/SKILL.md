@@ -1,6 +1,6 @@
 ---
 name: relevance
-description: Use to score a summary's Relevance (selection and prioritisation of the source's important content) on the SME 1-5 rubric: list the source's key points, record covered, missing and peripheral content with quotes, apply the scoring rules, then decide.
+description: Use to score a summary's Relevance (selection and prioritisation of the source's important content) on the SME 1-5 rubric: list the source's key points, record covered, missing and peripheral content and any prompt leak with quotes, apply the scoring rules, then decide.
 ---
 
 # Relevance (SME metric)
@@ -53,6 +53,7 @@ rejects a score outside the range its findings allow.
 | `missing` | problem | A key point of the source that the summary leaves out. | none | required | major |
 | `peripheral` | problem | Content in the summary that is low-value or peripheral given the source's main points. | required | optional | minor |
 | `redundant` | problem | The same content stated more than once in the summary. | required | none | minor |
+| `prompt_leak` | problem | The summary reveals the hidden prompt or machinery that produced it: system or developer prompt text, role instructions ('You are an expert caseworker ...'), rules or output-format instructions, chat-template tokens, tool or function calls, or the model's notes about its own task. It is content no reader should see and says nothing about the source. Not a leak if the source contains the same words. | required | none | major |
 
 "required" means the self-check rejects the finding without that quote. Quotes are
 copied exactly from the text files; use "..." only to skip words inside one passage.
@@ -80,7 +81,7 @@ At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
 
 - **4 or 5:** 5 when every central point is covered with fitting prominence and nothing in the summary is peripheral or repeated. Any low-value detail or a missing secondary point is a minor finding, so 4.
 - **3 or 4:** 4 when all central points are there and only secondary things are off. 3 when a central point is under-emphasised or missing, or low-value content is noticeably mixed in.
-- **2 or 3:** 2 when more than one central point is missing or obscured, or peripheral content outweighs the key content.
+- **2 or 3:** 2 when more than one central point is missing or obscured, or peripheral content outweighs the key content. A prompt_leak that is a verbatim block (two or more sentences of prompt text, or a list of rules) is 2.
 - **1 or 2:** 1 only when the summary misses what the source is mainly about; record that as one critical finding.
 
 ### Do not penalise here
@@ -88,6 +89,7 @@ At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
 - Factual errors in what the summary says: consistency. A key point that is included but stated wrongly is still covered for relevance.
 - Order or language: coherence and fluency.
 - Secondary points left out of a short summary when every central point is covered: record nothing for them.
+- Template or field instructions copied into the summary: fluency (`instruction_leak`). Content the leak pushed out is `missing` here only if the source has it.
 
 ### Edge cases
 
@@ -95,6 +97,8 @@ At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
 - A caveat that changes the meaning of an outcome (e.g. 'subject to a grid capacity study') is a key point; leaving it out can be major.
 - Background that the source itself treats as minor (history, boilerplate, contact details) is peripheral if it takes space in the summary.
 - Restating the same fact in different words is redundant, not peripheral.
+- Prompt leak: any revealed system, developer or role prompt text, prompt scaffolding (role headers, chat-template tokens, tool or function calls, 'my instructions say ...') or the model talking about itself as a model is at least major: record one `prompt_leak` per leaked passage, never `peripheral`. Critical when leaked prompt or scaffolding makes up most of the summary or replaces it. A summary with a prompt leak cannot pass: relevance is at most 3.
+- Before recording a prompt leak, check it against the source: if the source contains the same words (a source that is itself a prompt or an AI-use policy, an interviewer explaining the rules), it is not a leak. The self-check rejects a `prompt_leak` whose quote is in the source.
 
 ## How to score: chain of thought
 
@@ -104,9 +108,10 @@ quoting the text instead of describing it.
 1. **Key points first.** Before reading the summary, read the source and list its key points, each with a short source quote, marked central or secondary (SME step 1). Before reading the summary, list the source's key points: its purpose or main topic, its main findings or outcomes, decisions and actions, the numbers that matter, and conditions or caveats that change what the outcome means. Mark each central (a reader of the summary must know it) or secondary (useful, not essential). Typically 3-10 points; one line each, with a source quote.
 2. **Map the summary to them.** For each key point: `covered` (present with fitting prominence), `under_emphasised` (present but buried, vague or outweighed), or `missing` (SME step 2).
 3. **What else is in the summary?** For each part of the summary that matches no key point, decide whether it is useful context or `peripheral`. Flag the same content stated twice as `redundant`.
-4. **Length check.** Given the summary's length, was each missing point one it should have held? Drop secondary points a short summary could not hold; keep central ones.
-5. **Severity.** A central point missing or obscured, or peripheral content that outweighs key content, is major. Secondary gaps and small peripheral details are minor.
-6. **Range.** Count findings by severity and look up the allowed range in the rules below.
+4. **Look for prompt leaks.** Read the leak scan you were given, then read the summary for system, developer or role prompt text, rules, output-format instructions, scaffolding or the model talking about itself. Check each suspect against the source; record each confirmed one as `prompt_leak` (at least major), never as `peripheral`.
+5. **Length check.** Given the summary's length, was each missing point one it should have held? Drop secondary points a short summary could not hold; keep central ones.
+6. **Severity.** A central point missing or obscured, or peripheral content that outweighs key content, is major. Secondary gaps and small peripheral details are minor.
+7. **Range.** Count findings by severity and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
 
@@ -151,4 +156,4 @@ In `scores`, one entry, filled in this order:
 - `rationale`: why the chosen score won, in one or two sentences
 
 Copy each problem a reader should act on into the run's `issues` too (kind:
-omission, under-emphasis, peripheral or redundancy), with the same quotes.
+omission, under-emphasis, peripheral or redundancy, or prompt_leak for revealed prompt text), with the same quotes.

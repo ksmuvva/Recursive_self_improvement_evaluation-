@@ -242,7 +242,8 @@ def allowed_score_range(
     if summary_text is None:
         return f"Unknown or unreadable summary '{summary_file}'."
     source_text = state.inventory.source_text(source_file)
-    problems, pairs = check_findings(f"'{metric.name}'", findings, metric, summary_text, source_text)
+    problems, pairs = check_findings(f"'{metric.name}'", findings, metric, summary_text, source_text,
+                                     state.rubric.leak_checks)
     if pairs is None:
         return f"'{metric.name}' has no scoring rules in the rubric."
     (lo, hi), rule, counts = metric.scoring.allowed_range(pairs)

@@ -22,6 +22,8 @@ from typing import Any
 
 from agents import Agent, Runner
 
+from .leaks import describe as describe_leaks
+from .leaks import scan as scan_leaks
 from .report import CriterionScore
 from .rubric import Metric, Rubric
 from .self_check import check_findings, describe_range
@@ -64,20 +66,43 @@ def skill_text(skills_dir: Path | None, metric: Metric) -> str:
     return f"# {metric.name}\n\n{metric.criteria}\n\nAnchors:\n{anchors}\n\nSteps:\n{steps}\n"
 
 
+def leak_metrics(rubric: Rubric) -> set[str]:
+    """Metrics that record leaks (fluency, relevance) or cover leaked text (consistency)."""
+    leaks = rubric.leak_checks
+    if leaks is None:
+        return set()
+    return {k.metric for k in leaks.kinds} | {leaks.no_claim_metric}
+
+
+def leak_skill_text(skills_dir: Path | None, rubric: Rubric) -> str:
+    leaks = rubric.leak_checks
+    if leaks is None or skills_dir is None:
+        return ""
+    path = skills_dir / leaks.skill / "SKILL.md"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
 def _input(metric: Metric, source_text: str | None, summary_text: str, rubric: Rubric) -> str:
     principles = "\n".join(f"- {p}" for p in rubric.principles)
     parts = [f"Metric: {metric.name}", f"Scoring principles:\n{principles}" if principles else ""]
     if metric.name != "fluency" and source_text is not None:  # fluency is judged on the summary alone
         parts.append(f"<source>\n{source_text}\n</source>")
     parts.append(f"<summary>\n{summary_text}\n</summary>")
+    if metric.name in leak_metrics(rubric):
+        # Code has already checked each pattern hit against the source, so fluency needs no source.
+        parts.append(f"<leak_scan>\n{describe_leaks(scan_leaks(summary_text, source_text, rubric.leak_checks))}"
+                     f"\n</leak_scan>")
     parts.append(f"Return the CriterionScore for `{metric.name}`.")
     return "\n\n".join(p for p in parts if p)
 
 
-def build_scorer(metric: Metric, skills_dir: Path | None, model: Any) -> Agent:
+def build_scorer(metric: Metric, skills_dir: Path | None, model: Any, extra_skill: str = "") -> Agent:
+    instructions = SCORER_INSTRUCTIONS + "\n\n# Skill\n\n" + skill_text(skills_dir, metric)
+    if extra_skill:
+        instructions += "\n\n# Supporting skill\n\n" + extra_skill
     kwargs: dict[str, Any] = dict(
         name=f"{metric.name}_scorer",
-        instructions=SCORER_INSTRUCTIONS + "\n\n# Skill\n\n" + skill_text(skills_dir, metric),
+        instructions=instructions,
         output_type=CriterionScore,
     )
     if model is not None:
@@ -89,7 +114,8 @@ async def score_metric(
     metric: Metric, rubric: Rubric, source_text: str | None, summary_text: str,
     *, skills_dir: Path | None = None, model: Any = None, max_tries: int = MAX_TRIES,
 ) -> MetricResult:
-    scorer = build_scorer(metric, skills_dir, model)
+    extra = leak_skill_text(skills_dir, rubric) if metric.name in leak_metrics(rubric) else ""
+    scorer = build_scorer(metric, skills_dir, model, extra)
     prompt = _input(metric, source_text, summary_text, rubric)
     result = MetricResult(score=None)
     feedback = ""
@@ -102,7 +128,8 @@ async def score_metric(
             return result
         score: CriterionScore = run.final_output
         score.criterion = metric.name
-        problems, pairs = check_findings(f"'{metric.name}'", score.findings, metric, summary_text, source_text)
+        problems, pairs = check_findings(f"'{metric.name}'", score.findings, metric, summary_text, source_text,
+                                         rubric.leak_checks)
         if pairs is not None:
             (lo, hi), rule, _ = metric.scoring.allowed_range(pairs)
             result.allowed = describe_range(lo, hi)

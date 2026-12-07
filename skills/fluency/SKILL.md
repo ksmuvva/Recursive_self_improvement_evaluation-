@@ -1,6 +1,6 @@
 ---
 name: fluency
-description: Use to score a summary's Fluency (grammar, spelling and syntax) on the SME 1-5 rubric: record each quoted language error, apply the scoring rules, weigh candidate scores, then decide.
+description: Use to score a summary's Fluency (grammar, spelling and syntax) on the SME 1-5 rubric: record each quoted language error and any instruction leak (template guidance copied into the summary), apply the scoring rules, weigh candidate scores, then decide.
 ---
 
 # Fluency (SME metric)
@@ -29,7 +29,7 @@ Bands: Poor = 1–2, Fair = 3, Good = 4–5.
 1. Read the summary and evaluate its fluency based on the given criteria.
 2. Assign a score for fluency on a scale of 1 to 5 where 1 corresponds to "Very poor", 2 to "Poor", 3 to "Adequate", 4 to "Good", and 5 to "Very good".
 
-**Use of the source:** Do not read the source for fluency (SME criteria: 'just judge the summary').
+**Use of the source:** Do not read the source for fluency (SME criteria: 'just judge the summary'). The one exception is the leak check: code compares suspected leak text with the source and gives you the result (the leak scan), not the source.
 
 ## How the score is computed
 
@@ -51,6 +51,7 @@ rejects a score outside the range its findings allow.
 | `syntax` | problem | Sentence construction is broken, run-on or so convoluted that the meaning is unclear. | required | none | major |
 | `word_choice` | problem | Awkward, wrong or unidiomatic word or phrase. | required | none | minor |
 | `repetition` | problem | The same word or phrasing repeated so that the language reads clumsily. | required | none | minor |
+| `instruction_leak` | problem | Text written for the summary writer, not the reader, copied into the summary instead of being carried out: template or field guidance ('briefly note what was missing'), an unfilled placeholder ('[insert date]', '{name}', 'Click or tap here to enter text.'), or a fallback rule echoed as a value. Not a leak if the source contains the same words. | required | none | minor |
 
 "required" means the self-check rejects the finding without that quote. Quotes are
 copied exactly from the text files; use "..." only to skip words inside one passage.
@@ -86,6 +87,7 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - Content choices or facts: relevance and consistency.
 - Terms, names and abbreviations copied from the source.
 - A consistent, deliberate note or bullet style (e.g. 'Output: 520 MWh, 8% under forecast').
+- System, developer or role prompt text, or scaffolding, revealed in the summary: relevance (`prompt_leak`).
 
 ### Edge cases
 
@@ -93,6 +95,9 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - British and American spelling are both correct; mixing them within the summary is at most one minor finding.
 - Long but correct sentences are not errors; a sentence too convoluted to follow on first reading is syntax.
 - Formatting debris from file conversion (stray line breaks, page numbers) is not a language error.
+- Instruction leak: record one `instruction_leak` per leaked passage, quoting the leaked words and not a fair value next to them (in 'Unknown and briefly note what was missing', quote 'briefly note what was missing'). The same instruction leaked into several fields is one finding; name the fields in the note. Minor when the reader still gets the answer ('Unknown and briefly note what was missing': 'Unknown' is the answer) or the leak is a short fragment; major when the instruction is the whole value or sentence, so the reader gets no content, or it breaks the sentence so its meaning has to be worked out; critical when template text runs through the summary (several sections left as unfilled template).
+- A plain 'Unknown', 'None', 'Not stated' or 'N/A' that fairly answers a field is a value, not a leak. Headings and field labels from the summary format are not leaks.
+- Before recording an instruction leak, it is checked against the source: if the source contains the same words (an interviewer reading out a form, a source that is itself a template), it is not a leak. You are given the code leak scan, which says which suspects the source contains; the self-check rejects an `instruction_leak` whose quote is in the source.
 
 ## How to score: chain of thought
 
@@ -101,9 +106,10 @@ quoting the text instead of describing it.
 
 1. **Read every sentence once, in order.** Do not read the source (the SME criteria say to judge the summary alone).
 2. **Record each distinct error** as a finding with the exact words: `grammar`, `spelling`, `punctuation`, `syntax`, `word_choice` or `repetition`. The same error repeated is one finding.
-3. **Re-read for awkwardness.** Read the summary again, this time only for clumsy or repetitive phrasing the first pass let through.
-4. **Severity.** Understood at once despite the error is minor; the reader has to work out the meaning is major; errors everywhere that impede understanding overall is one critical finding.
-5. **Range.** Count findings by severity and look up the allowed range in the rules below.
+3. **Look for instruction leaks.** Read the leak scan you were given, then read every field value and sentence for text addressed to the writer instead of the reader: placeholders, 'briefly note ...', 'if unknown, write ...'. Record each confirmed one as `instruction_leak`, quoting the leaked words; drop any suspect the scan says the source contains. Prompt or role text belongs to relevance (`prompt_leak`), not here.
+4. **Re-read for awkwardness.** Read the summary again, this time only for clumsy or repetitive phrasing the first pass let through.
+5. **Severity.** Understood at once despite the error is minor; the reader has to work out the meaning is major; errors everywhere that impede understanding overall is one critical finding.
+6. **Range.** Count findings by severity and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
 
@@ -144,4 +150,4 @@ In `scores`, one entry, filled in this order:
 - `rationale`: why the chosen score won, in one or two sentences
 
 Copy each problem a reader should act on into the run's `issues` too (kind:
-fluency), with the same quotes.
+fluency, or instruction_leak for a leaked instruction), with the same quotes.
