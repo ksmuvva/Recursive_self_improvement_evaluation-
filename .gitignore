@@ -6,3 +6,6 @@ __pycache__/
 .env
 output/
 .rsi_state/
+
+# Your own evaluation inputs (may hold personal data)
+User_input/

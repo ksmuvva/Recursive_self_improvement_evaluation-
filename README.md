@@ -18,20 +18,56 @@ Then edit `.env`:
 
 ```
 OPENAI_API_KEY=sk-...                          # required
+OPENAI_DEFAULT_MODEL=gpt-6-astra               # optional; the model the agent uses
+OPENAI_REASONING_EFFORT=low                    # optional; none, minimal, low, medium or high
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small  # optional; leave it out and semantic judgment is skipped
 ```
+
+The agent reads `.env` when it starts. A variable already set in your shell wins.
+
+## Where to put your files
+
+Put the documents to evaluate in `User_input`, in the repo folder:
+
+```
+User_input/
+  Source/      the source documents
+  summaries/   the summaries of those sources
+```
+
+Create the folders once (PowerShell):
+
+```powershell
+New-Item -ItemType Directory User_input/Source, User_input/summaries
+```
+
+- Files can be PDF, DOCX, JSON, TXT, Markdown or HTML.
+- Name each summary after its source, with a run number: `contract.pdf` is matched by
+  `contract_Run1_summary.docx`, `contract_Run2_summary.txt`, and so on. If there is only
+  one source, every summary is matched to it.
+- Put two or more runs of a source in `summaries/` to get run comparisons, citation
+  consistency and semantic judgment. With one run these are skipped.
+- `User_input/` is ignored by git, so your documents are never committed.
 
 ## Run
 
 ```powershell
-uv run rsi-eval --source examples/sample/sources --summaries examples/sample/summaries
+uv run process_summary
 ```
 
-Point `--source` and `--summaries` at your own folders (PDF, DOCX, JSON, TXT, Markdown, HTML).
-Add `--quiet` to hide the live commentary. Reports (HTML, JSON, Markdown) go to `output/`.
-`uv run rsi-eval --help` lists every option.
+This evaluates everything in `User_input` and writes the reports (HTML, JSON, Markdown)
+to `output/`. With the virtual environment active (`.\.venv\Scripts\Activate.ps1`),
+`process_summary` on its own works from any folder.
 
-Shortcut: put your files in `User_input/Source` and `User_input/summaries`, then run `uv run process_summary`.
+Options pass through, for example `uv run process_summary --quiet` (hide the live
+commentary) or `--refine` (also write an improved summary). `uv run rsi-eval --help`
+lists every option.
+
+To use other folders, call `rsi-eval` directly, for example on the bundled sample:
+
+```powershell
+uv run rsi-eval --source examples/sample/sources --summaries examples/sample/summaries
+```
 
 ## Tools the agent can call
 
