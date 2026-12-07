@@ -172,6 +172,29 @@ summary must be covered by a classified claim, and for relevance the key points
 must be listed. The verdict must match the rule. Use `--rubric` to point at
 a different rubric file.
 
+### Instruction leaks and prompt leaks
+
+A summary can contain text that was never meant for its reader. The rubric
+handles two kinds as findings inside the existing metrics (there is still no fifth
+metric), with the full procedure in the `leak_check` skill:
+
+| Leak | What it is | Recorded as | Severity |
+| --- | --- | --- | --- |
+| Instruction leak | the summary template's own guidance copied in instead of carried out: `"Unknown and briefly note what was missing"`, `[insert date]`, `Click or tap here to enter text.` | fluency `instruction_leak` | minor if the reader still gets the answer; major if the instruction is the whole value; critical if template text runs through the summary |
+| Prompt leak | the hidden prompt or machinery behind the summary: system, developer or role prompt text, rules, output-format instructions, chat-template tokens, tool calls, "As an AI language model" | relevance `prompt_leak` | at least major (so the summary cannot pass); critical if it makes up most of the summary |
+
+A leak is judged against the source: if the source contains the same words (an
+interviewer reading out a form, a policy made of instructions), it is not a leak,
+and the self-check rejects such a finding. Before scoring, code scans each summary
+with the patterns in `leak_checks.patterns` and checks every hit against the
+source; the fluency, relevance and consistency scorers get that scan as leads.
+Consistency covers leaked words with the `not_a_claim` label, so one leak never
+lowers two metrics; the self-check only accepts `not_a_claim` for words a leak
+finding records. Example: the documentation entry
+`{"document_name_or_type": "Passport", "detail_or_stated_relevance": "Unknown and briefly note what was missing"}`
+is one minor `instruction_leak` quoting "briefly note what was missing", so fluency
+is 4 at most (tested in `tests/test_leaks.py`).
+
 ## The report
 
 For every source: the four metric scores per run, each with its reasoning and the
@@ -332,8 +355,19 @@ with `_` are ignored. Two tools with the same name are an error.
 
 ## Adding skills
 
-`skills/` holds one skill per SME metric. Add a folder with a `SKILL.md` and the
-agent can use it too:
+`skills/` holds one skill per SME metric plus `leak_check`. These are generated:
+edit `rubric/sme_metrics.json` (the rubric) or `rubric/skill_guidance.json` (the
+hand-written parts: descriptions, chain-of-thought steps, worked examples), then run
+
+```
+uv run python scripts/build_skills.py          # rewrite the skills
+uv run python scripts/build_skills.py --check  # list any out-of-date skill
+```
+
+`tests/test_skills_sync.py` fails if a committed skill differs from what the
+generator writes, so never edit those `SKILL.md` files by hand.
+
+Add any other folder with a `SKILL.md` and the agent can use it too:
 
 ```
 skills/
@@ -373,17 +407,21 @@ src/rsi_eval/
   citation_judge.py tool two's model part: the DSPy citation check
   citation_consistency.py tool three: the DSPy run-vs-run comparison and its HTML table
   semantic_judgment.py tool four: embeddings in memory, cosine per pair of runs and per sentence
+  leaks.py         the leak scan: pattern hits in a summary, each checked against the source
+  skill_builder.py writes skills/*/SKILL.md from the rubric and rubric/skill_guidance.json
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
   render_html.py   HTML report
   cli.py           rsi-eval command
-rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule;
+rubric/            sme_metrics.json: the SME metrics, anchors, steps, verdict rule and leak checks;
+                   skill_guidance.json: the hand-written parts of the generated skills;
                    citations.json: the citation format tool two reads;
                    semantic_judgment.json: bands and embedding model for tool four
 tools/             evaluation_cases.py (tool one), citation_precision.py (tool two),
                    citation_consistency.py (tool three), semantic_judgment.py (tool four),
                    html_report.py; add your own tools here
-skills/            one skill per SME metric
+skills/            one skill per SME metric, plus leak_check (generated: scripts/build_skills.py)
+scripts/           build_skills.py
 examples/sample/   two sources, three summaries (Run2 of the solar report has errors)
 tests/             offline tests, including a full agent run with a scripted model
 ```

@@ -56,6 +56,7 @@ rejects a score outside the range its findings allow.
 | `unsupported` | problem | Not in the source at all (invented, or outside knowledge), stated as fact. | required | none | major |
 | `contradicted` | problem | The source says otherwise. | required | required | major |
 | `imprecise` | problem | Close to the source but loosened or slightly off, without changing what the fact means. | required | required | minor |
+| `not_a_claim` | ok | Leaked template instructions or prompt text that say nothing about the source, so there is no fact to check. The leak itself is scored under fluency (`instruction_leak`) or relevance (`prompt_leak`); facts next to it are still claims. | required | none | none |
 
 "required" means the self-check rejects the finding without that quote. Quotes are
 copied exactly from the text files; use "..." only to skip words inside one passage.
@@ -105,6 +106,7 @@ Every sentence of the summary must be covered by at least one claim finding: the
 - When the source is internally inconsistent, a summary that follows either version is supported; note it.
 - Metadata fields (ids, names, dates, file names, such as 'Interview id: ...' or 'Source pdf: ...') are record-keeping, not claims about what the source says. Check one only when the source holds the same field, and record a finding only if it is contradicted there; a field the source does not hold is neither supported nor unsupported.
 - A citation such as '[AIR Question 36-40]' says where in the source a claim comes from: check the claim against the cited part first. It belongs to the sentence it follows.
+- Leaked text: cover leaked template instructions or prompt text with `not_a_claim`, so one leak does not lower consistency as well. Use it only for the leaked words: the self-check rejects a `not_a_claim` that no `instruction_leak` (fluency) or `prompt_leak` (relevance) finding quotes. Facts next to the leak are still claims: a document listed as 'Passport' with 'Unknown' still says a passport is listed, so check it against the source.
 
 ## How to score: chain of thought
 
@@ -113,7 +115,7 @@ quoting the text instead of describing it.
 
 1. **Source facts.** Read the source and note its facts, marking which are explicitly stated and which are only implied (SME step 1).
 2. **Split the summary into claims.** One fact per claim: numbers, names, dates, causes, outcomes, attributions, and how certain it is. A sentence often holds several claims.
-3. **Classify every claim** against the source, with the summary quote and the source passage: `supported`, `implied_flagged`, `implied_unflagged`, `unsupported`, `contradicted` or `imprecise`. Every sentence of the summary must be covered by at least one claim.
+3. **Classify every claim** against the source, with the summary quote and the source passage: `supported`, `implied_flagged`, `implied_unflagged`, `unsupported`, `contradicted` or `imprecise`. Every sentence of the summary must be covered by at least one claim. Leaked template instructions or prompt text (see the leak scan) are `not_a_claim`; facts next to them are still claims.
 4. **Check the risky details twice:** numbers and units, names, dates, who said or did what, cause and effect, and certainty words (will, plans to, may, caused, contributed).
 5. **Penalise strongly** (SME steps 2 to 4): `unsupported`, `contradicted` and `implied_unflagged` are major unless the claim adds no fact a reader would rely on.
 6. **Severity.** Ask of each problem: does it change what a reader would believe about the fact? Yes is major; no is minor (`imprecise`). The central fact wrong, or errors throughout, is one critical finding.

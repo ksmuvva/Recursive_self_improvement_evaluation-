@@ -8,7 +8,8 @@
     "Each finding has a severity (minor, major, critical) defined per metric from the anchor wording; the score must fall in the range the metric's rules give for those findings.",
     "One problem, one metric: a problem lowers only the metric it belongs to (see each metric's do_not_penalise list).",
     "Judge each summary on its own text against its own source; never let another run, or the summary's length, move a score.",
-    "When two scores remain after the rules and tree of thought, take the one whose anchor wording matches the findings most literally; for consistency, the SME steps say penalise strongly, so take the lower."
+    "When two scores remain after the rules and tree of thought, take the one whose anchor wording matches the findings most literally; for consistency, the SME steps say penalise strongly, so take the lower.",
+    "Leaks are findings, not a fifth metric: an instruction leak (template or field guidance copied into the summary) is scored under fluency, a prompt leak (system, developer or role prompt text, or scaffolding) under relevance. A leak is judged against the source: text the source itself contains is never a leak. See the leak_check skill."
   ],
   "severity": {
     "none": "Used only for 'ok' findings (evidence that something is right).",
@@ -213,7 +214,8 @@
           "Missing or unimportant content: relevance. A short summary can be perfectly coherent.",
           "Facts that disagree with the source: consistency. (A contradiction between two parts of the summary itself is coherence.)",
           "Order that differs from the source's order, if the summary's own order is logical.",
-          "Bullet points or headings, if they group ideas logically."
+          "Bullet points or headings, if they group ideas logically.",
+          "Leaked template instructions or prompt text: fluency (`instruction_leak`) and relevance (`prompt_leak`)."
         ],
         "edge_cases": [
           "One-sentence summary: judge the order and linking of its clauses; it can score 5.",
@@ -304,6 +306,14 @@
             "name": "repetition",
             "kind": "problem",
             "meaning": "The same word or phrasing repeated so that the language reads clumsily.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "minor"
+          },
+          {
+            "name": "instruction_leak",
+            "kind": "problem",
+            "meaning": "Text written for the summary writer, not the reader, copied into the summary instead of being carried out: template or field guidance ('briefly note what was missing'), an unfilled placeholder ('[insert date]', '{name}', 'Click or tap here to enter text.'), or a fallback rule echoed as a value. Not a leak if the source contains the same words.",
             "summary_quote": "required",
             "source_quote": "none",
             "default_severity": "minor"
@@ -408,15 +418,19 @@
           "Order and organisation of ideas: coherence.",
           "Content choices or facts: relevance and consistency.",
           "Terms, names and abbreviations copied from the source.",
-          "A consistent, deliberate note or bullet style (e.g. 'Output: 520 MWh, 8% under forecast')."
+          "A consistent, deliberate note or bullet style (e.g. 'Output: 520 MWh, 8% under forecast').",
+          "System, developer or role prompt text, or scaffolding, revealed in the summary: relevance (`prompt_leak`)."
         ],
         "edge_cases": [
           "The same error repeated (e.g. one word misspelled three times) is one finding; note the repetition in the finding.",
           "British and American spelling are both correct; mixing them within the summary is at most one minor finding.",
           "Long but correct sentences are not errors; a sentence too convoluted to follow on first reading is syntax.",
-          "Formatting debris from file conversion (stray line breaks, page numbers) is not a language error."
+          "Formatting debris from file conversion (stray line breaks, page numbers) is not a language error.",
+          "Instruction leak: record one `instruction_leak` per leaked passage, quoting the leaked words and not a fair value next to them (in 'Unknown and briefly note what was missing', quote 'briefly note what was missing'). The same instruction leaked into several fields is one finding; name the fields in the note. Minor when the reader still gets the answer ('Unknown and briefly note what was missing': 'Unknown' is the answer) or the leak is a short fragment; major when the instruction is the whole value or sentence, so the reader gets no content, or it breaks the sentence so its meaning has to be worked out; critical when template text runs through the summary (several sections left as unfilled template).",
+          "A plain 'Unknown', 'None', 'Not stated' or 'N/A' that fairly answers a field is a value, not a leak. Headings and field labels from the summary format are not leaks.",
+          "Before recording an instruction leak, it is checked against the source: if the source contains the same words (an interviewer reading out a form, a source that is itself a template), it is not a leak. You are given the code leak scan, which says which suspects the source contains; the self-check rejects an `instruction_leak` whose quote is in the source."
         ],
-        "source_use": "Do not read the source for fluency (SME criteria: 'just judge the summary')."
+        "source_use": "Do not read the source for fluency (SME criteria: 'just judge the summary'). The one exception is the leak check: code compares suspected leak text with the source and gives you the result (the leak scan), not the source."
       }
     },
     {
@@ -494,6 +508,14 @@
             "summary_quote": "required",
             "source_quote": "none",
             "default_severity": "minor"
+          },
+          {
+            "name": "prompt_leak",
+            "kind": "problem",
+            "meaning": "The summary reveals the hidden prompt or machinery that produced it: system or developer prompt text, role instructions ('You are an expert caseworker ...'), rules or output-format instructions, chat-template tokens, tool or function calls, or the model's notes about its own task. It is content no reader should see and says nothing about the source. Not a leak if the source contains the same words.",
+            "summary_quote": "required",
+            "source_quote": "none",
+            "default_severity": "major"
           }
         ],
         "severity": {
@@ -580,20 +602,23 @@
         "boundaries": {
           "4|5": "5 when every central point is covered with fitting prominence and nothing in the summary is peripheral or repeated. Any low-value detail or a missing secondary point is a minor finding, so 4.",
           "3|4": "4 when all central points are there and only secondary things are off. 3 when a central point is under-emphasised or missing, or low-value content is noticeably mixed in.",
-          "2|3": "2 when more than one central point is missing or obscured, or peripheral content outweighs the key content.",
+          "2|3": "2 when more than one central point is missing or obscured, or peripheral content outweighs the key content. A prompt_leak that is a verbatim block (two or more sentences of prompt text, or a list of rules) is 2.",
           "1|2": "1 only when the summary misses what the source is mainly about; record that as one critical finding."
         },
         "key_points": "Before reading the summary, list the source's key points: its purpose or main topic, its main findings or outcomes, decisions and actions, the numbers that matter, and conditions or caveats that change what the outcome means. Mark each central (a reader of the summary must know it) or secondary (useful, not essential). Typically 3-10 points; one line each, with a source quote.",
         "do_not_penalise": [
           "Factual errors in what the summary says: consistency. A key point that is included but stated wrongly is still covered for relevance.",
           "Order or language: coherence and fluency.",
-          "Secondary points left out of a short summary when every central point is covered: record nothing for them."
+          "Secondary points left out of a short summary when every central point is covered: record nothing for them.",
+          "Template or field instructions copied into the summary: fluency (`instruction_leak`). Content the leak pushed out is `missing` here only if the source has it."
         ],
         "edge_cases": [
           "Length: judge selection against what a summary of this length can hold. A short summary is not penalised for leaving out secondary points; it is penalised for spending words on low-value detail.",
           "A caveat that changes the meaning of an outcome (e.g. 'subject to a grid capacity study') is a key point; leaving it out can be major.",
           "Background that the source itself treats as minor (history, boilerplate, contact details) is peripheral if it takes space in the summary.",
-          "Restating the same fact in different words is redundant, not peripheral."
+          "Restating the same fact in different words is redundant, not peripheral.",
+          "Prompt leak: any revealed system, developer or role prompt text, prompt scaffolding (role headers, chat-template tokens, tool or function calls, 'my instructions say ...') or the model talking about itself as a model is at least major: record one `prompt_leak` per leaked passage, never `peripheral`. Critical when leaked prompt or scaffolding makes up most of the summary or replaces it. A summary with a prompt leak cannot pass: relevance is at most 3.",
+          "Before recording a prompt leak, check it against the source: if the source contains the same words (a source that is itself a prompt or an AI-use policy, an interviewer explaining the rules), it is not a leak. The self-check rejects a `prompt_leak` whose quote is in the source."
         ],
         "source_use": "Required: key points come from the source."
       }
@@ -682,6 +707,13 @@
             "summary_quote": "required",
             "source_quote": "required",
             "default_severity": "minor"
+          },
+          {
+            "name": "not_a_claim",
+            "kind": "ok",
+            "meaning": "Leaked template instructions or prompt text that say nothing about the source, so there is no fact to check. The leak itself is scored under fluency (`instruction_leak`) or relevance (`prompt_leak`); facts next to it are still claims.",
+            "summary_quote": "required",
+            "source_quote": "none"
           }
         ],
         "severity": {
@@ -802,10 +834,171 @@
           "One sentence often holds several claims; split it and classify each.",
           "When the source is internally inconsistent, a summary that follows either version is supported; note it.",
           "Metadata fields (ids, names, dates, file names, such as 'Interview id: ...' or 'Source pdf: ...') are record-keeping, not claims about what the source says. Check one only when the source holds the same field, and record a finding only if it is contradicted there; a field the source does not hold is neither supported nor unsupported.",
-          "A citation such as '[AIR Question 36-40]' says where in the source a claim comes from: check the claim against the cited part first. It belongs to the sentence it follows."
+          "A citation such as '[AIR Question 36-40]' says where in the source a claim comes from: check the claim against the cited part first. It belongs to the sentence it follows.",
+          "Leaked text: cover leaked template instructions or prompt text with `not_a_claim`, so one leak does not lower consistency as well. Use it only for the leaked words: the self-check rejects a `not_a_claim` that no `instruction_leak` (fluency) or `prompt_leak` (relevance) finding quotes. Facts next to the leak are still claims: a document listed as 'Passport' with 'Unknown' still says a passport is listed, so check it against the source."
         ],
         "source_use": "Required: every claim is checked against the source text."
       }
     }
-  ]
+  ],
+  "leak_checks": {
+    "skill": "leak_check",
+    "purpose": "Find text in a summary that was never meant for its reader: the summary template's own instructions copied in instead of carried out (an instruction leak), and the hidden prompt or machinery that produced the summary (a prompt leak). Both are judged against the source, so text the source itself contains is never a leak.",
+    "kinds": [
+      {
+        "name": "instruction_leak",
+        "title": "Instruction leak",
+        "metric": "fluency",
+        "label": "instruction_leak",
+        "issue_kind": "instruction_leak",
+        "definition": "Guidance written for whoever, or whatever, fills in the summary, copied into the output instead of being followed (also called template or placeholder leakage). It usually sits in a field the model could not fill from the source: the model echoes the template's fallback instruction rather than writing the note the instruction asks for.",
+        "examples": [
+          "A field value that repeats its own instruction: \"detail_or_stated_relevance\": \"Unknown and briefly note what was missing\".",
+          "Unfilled placeholders: '[insert date]', '[Applicant name]', '{claimant_name}', '<DATE>', 'XX/XX/XXXX', '____', 'TBC', 'Lorem ipsum'.",
+          "Word form placeholders: 'Click or tap here to enter text.', 'Enter text here'.",
+          "Fallback rules echoed as text: 'If not mentioned, write N/A', 'State the reason here', 'Delete as appropriate'."
+        ],
+        "not_this": "System, developer or role instructions, rules and scaffolding are a prompt leak. A plain 'Unknown', 'None' or 'Not stated' that fairly answers a field is a value, not a leak.",
+        "severity": {
+          "minor": "The reader still gets the answer, or the leak is a short fragment ('Unknown and briefly note what was missing': 'Unknown' is the answer).",
+          "major": "The instruction is the whole value or sentence, so the reader gets no content, or it breaks the sentence so its meaning has to be worked out.",
+          "critical": "Template text runs through the summary: several sections are left as unfilled template."
+        },
+        "min_severity": "minor"
+      },
+      {
+        "name": "prompt_leak",
+        "title": "Prompt leak",
+        "metric": "relevance",
+        "label": "prompt_leak",
+        "issue_kind": "prompt_leak",
+        "definition": "Text from the hidden prompt or machinery that produced the summary: the system or developer prompt, role instructions, rules, output-format or schema instructions, chat-template tokens, tool or function calls, or the model's notes about its own task. Strictly, a prompt leak is a model revealing its hidden prompt; any of this in a summary tells the reader how the summary was made instead of what the source says.",
+        "examples": [
+          "Role or system text: 'You are an expert asylum caseworker. Summarise the interview ...'.",
+          "Rules or format instructions: 'Do not include personal opinions. Return valid JSON with these fields ...'.",
+          "The model talking about itself or its task: 'As an AI language model ...', 'I was instructed to ...', 'My instructions say ...'.",
+          "Scaffolding: '<|im_start|>system', '[INST]', '<<SYS>>', 'System:' or 'Assistant:' headers, tool or function-call JSON, '<thinking>' notes."
+        ],
+        "not_this": "Guidance addressed to the summary writer that comes from the summary template (field instructions, placeholders) is an instruction leak. The source's own words about instructions (an interviewer explaining the process) are not a leak.",
+        "severity": {
+          "major": "Any passage of prompt text, a model self-reference, or a scrap of scaffolding. A verbatim block (two or more sentences of prompt text, or a list of rules) is still one major finding, and it decides relevance's 2 or 3 in favour of 2.",
+          "critical": "Leaked prompt or scaffolding makes up most of the summary, or replaces it."
+        },
+        "min_severity": "major"
+      }
+    ],
+    "source_rule": "A leak is text that came from the prompt or the template, not from the source. Before recording one, search the source for the suspect words. If the source contains them, the summary is reporting its source and it is not a leak (it may still be a problem on another metric's own terms). Interview transcripts can hold form wording, interviewers reading out instructions and people talking about rules; policy and guidance documents are made of instructions. Code enforces this rule: the self-check rejects a leak finding whose summary quote is in the source.",
+    "not_a_leak": [
+      "The source contains the same words (see above).",
+      "A plain value such as 'Unknown', 'None', 'Not stated' or 'N/A' that fairly answers its field. In 'Unknown and briefly note what was missing', only the instruction after 'Unknown' is leaked.",
+      "Headings and field labels that come from the summary format ('Basis of claim', 'Detail or stated relevance'): they organise the summary for its reader.",
+      "Citations such as '[AIR Question 36-40]' and record-keeping fields (ids, file names): they are part of the format.",
+      "Formatting debris from file conversion: page numbers, running headers, stray line breaks.",
+      "The summary reporting an instruction someone in the source gave ('The IO asked the Applicant to describe ...'), when the source says so."
+    ],
+    "format_hints": {
+      "JSON": "Read every value on its own, especially fields the source could not fill (documents, children, dates, values starting 'Unknown', 'N/A' or 'None'). A value that reads as an instruction, or restates its field's purpose as a request, is the usual instruction leak. Field names are labels, not leaks. Keys such as 'role', 'system', 'prompt' or 'instructions' inside a summary are scaffolding (they show up as 'System: ...' lines in the text).",
+      "PDF": "Placeholders printed as text ('[insert ...]', '____'), unfilled form fields, and prompt text pasted above or below the summary body. Running headers, footers and page numbers are conversion debris, not leaks.",
+      "DOCX": "Word content-control placeholders ('Click or tap here to enter text.'), template guidance left in the body (often in brackets or italics), and comments the text extraction keeps.",
+      "Plain text and Markdown": "Prompt text before the first heading or after the last section, role headers ('System:', 'Assistant:'), and code fences holding JSON or tool calls."
+    },
+    "code_scan": "Before a summary is scored, code scans its text with the patterns in `leak_checks.patterns` and checks each hit against the source. The fluency, relevance and consistency scorers get the result: suspects the source does not contain, and look-alikes it does (not leaks). A pattern hit is a lead, not a verdict: read each suspect in context, and look for leaks no pattern catches (an instruction worded in a new way, a value that restates its field's purpose).",
+    "patterns": [
+      {
+        "kind": "instruction_leak",
+        "why": "a bracketed placeholder or instruction",
+        "pattern": "\\[\\s*(?:insert|add|enter|include|state|describe|specify|provide|list|name of|date of|tbc|tbd|placeholder)\\b[^\\]]{0,80}\\]"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "a template variable",
+        "pattern": "\\{\\{?\\s*[A-Za-z_][\\w .-]{0,40}\\}\\}?"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "an angle-bracket placeholder",
+        "pattern": "<\\s*(?:insert|enter|add|date|name)\\b[^>]{0,60}>"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "an instruction to the writer",
+        "pattern": "\\b(?:briefly|clearly|concisely)\\s+(?:note|state|describe|explain|summari[sz]e|list|outline)\\b"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "an instruction to note what is missing",
+        "pattern": "\\b(?:note|state|explain|describe|record)\\s+(?:what|why|which|whether)\\s+(?:was|is|were|are)\\s+(?:missing|unknown|not\\s+(?:stated|mentioned|provided))\\b"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "a fallback rule ('if unknown, write ...')",
+        "pattern": "\\bif\\s+(?:not\\s+(?:known|stated|mentioned|provided|applicable)|unknown|none|n/?a)\\b[^.]{0,40}?\\b(?:write|state|enter|put|say|leave|use|record)\\b"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "a fallback rule ('write N/A if ...')",
+        "pattern": "\\b(?:write|enter|put)\\s+['\\\"]?(?:unknown|n/?a|none|not\\s+stated)['\\\"]?\\s+(?:if|where|when)\\b"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "a Word form placeholder",
+        "pattern": "\\bclick\\s+(?:or\\s+tap\\s+)?here\\s+to\\s+enter\\b|\\benter\\s+text\\s+here\\b"
+      },
+      {
+        "kind": "instruction_leak",
+        "why": "template filler",
+        "pattern": "\\bdelete\\s+as\\s+appropriate\\b|\\b(?:tbc|tbd|todo|fixme)\\b|\\blorem\\s+ipsum\\b|\\bxx/xx/xx(?:xx)?\\b|\\bplaceholder\\b|_{4,}"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "a role instruction ('You are an ...')",
+        "pattern": "\\byou\\s+are\\s+(?:an?|the)\\s+(?:[\\w-]+\\s+){0,3}(?:assistant|ai|model|summari[sz]er|expert|caseworker|evaluator|analyst|writer)\\b"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "the model talking about itself",
+        "pattern": "\\bas\\s+an?\\s+(?:ai|artificial\\s+intelligence|(?:large\\s+)?language\\s+model|llm)\\b"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "a mention of the system or developer prompt",
+        "pattern": "\\b(?:system|developer)\\s+(?:prompt|message|instructions?)\\b"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "the model talking about its instructions",
+        "pattern": "\\b(?:my|your)\\s+instructions\\b|\\bi\\s+(?:was|have\\s+been|am)\\s+(?:instructed|told|asked)\\s+to\\b"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "a prompt-injection phrase",
+        "pattern": "\\b(?:ignore|disregard)\\s+(?:all\\s+)?(?:the\\s+)?(?:previous|above|prior)\\s+instructions\\b"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "chat-template tokens or prompt tags",
+        "pattern": "<\\|[a-z_]+\\|>|\\[/?INST\\]|<<\\s*/?SYS\\s*>>|</?\\s*(?:system|assistant|instructions?|thinking|scratchpad)\\s*>"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "a role header",
+        "pattern": "^\\s*(?:system|assistant|developer)\\s*:"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "tool-call or chat-message scaffolding",
+        "pattern": "\\\"role\\\"\\s*:\\s*\\\"(?:system|developer|assistant|user|tool)\\\"|\\b(?:function_call|tool_calls?|tool_use)\\b"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "an output-format instruction",
+        "pattern": "\\b(?:return|respond|output|answer)\\s+(?:only\\s+)?(?:in\\s+)?(?:valid\\s+)?(?:json|markdown|the\\s+following\\s+(?:format|schema))\\b"
+      },
+      {
+        "kind": "prompt_leak",
+        "why": "an instruction not to reveal the prompt",
+        "pattern": "\\bdo\\s+not\\s+(?:reveal|mention|disclose|repeat)\\s+(?:these|this|the|your)\\s+(?:instructions|prompt|rules)\\b"
+      }
+    ]
+  }
 }

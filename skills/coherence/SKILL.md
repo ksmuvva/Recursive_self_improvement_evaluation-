@@ -88,6 +88,7 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - Facts that disagree with the source: consistency. (A contradiction between two parts of the summary itself is coherence.)
 - Order that differs from the source's order, if the summary's own order is logical.
 - Bullet points or headings, if they group ideas logically.
+- Leaked template instructions or prompt text: fluency (`instruction_leak`) and relevance (`prompt_leak`).
 
 ### Edge cases
 

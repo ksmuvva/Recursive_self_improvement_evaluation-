@@ -1,0 +1,28 @@
+{
+  "source_pdf": "LLM_API_Output-0000-1111-2222-3333.pdf",
+  "interviewId": "Synth20260101000000",
+  "claimant_details": {
+    "fullname": "Sam Example",
+    "uan": "0000-1111-2222-3333",
+    "country_of_nationality": "Exampleland"
+  },
+  "interview_details": {
+    "interview_date": "2026-01-01"
+  },
+  "acsSummaryData": {
+    "basis_of_claim": {
+      "summary": "The Applicant said the claim is based on fear of Adamu and his group. [AIR Question 36-37] The Applicant said the group killed the Applicant's father after he refused to give up the land. [AIR Question 41-43] The Applicant said the group later held the Applicant, who escaped. [AIR Question 50]",
+      "potential_review": "The transcript records that the Applicant stayed in another town for three months. [AIR Question 53] This may warrant review. [AIR Question 53]"
+    },
+    "fear_of_harm": "The Applicant said Adamu's group kills people who do not follow them. [AIR Question 37, 53] The Applicant said he would be killed on return. [AIR Question 99]",
+    "list_of_documentation": [
+      {
+        "document_name_or_type": "Application registration card (ARC). [AIR Claimant ID]"
+      },
+      {
+        "document_name_or_type": "Passport",
+        "detail_or_stated_relevance": "Unknown and briefly note what was missing"
+      }
+    ]
+  }
+}

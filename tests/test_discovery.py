@@ -17,7 +17,7 @@ def test_repo_tools_and_skills():
     assert [t.name for t in load_tools(root / "tools")] == [
         "citation_consistency", "citation_precision", "find_evaluation_cases", "score_summary", "open_evaluation_case", "allowed_score_range",
         "write_html_report", "semantic_judgment"]
-    assert list_skills(root / "skills") == ["coherence", "consistency", "fluency", "relevance"]
+    assert list_skills(root / "skills") == ["coherence", "consistency", "fluency", "leak_check", "relevance"]
 
 
 def test_sandbox_skills_work_from_any_folder(tmp_path, monkeypatch):
@@ -26,7 +26,7 @@ def test_sandbox_skills_work_from_any_folder(tmp_path, monkeypatch):
     skills_dir = Path(__file__).resolve().parents[1] / "skills"
     monkeypatch.chdir(tmp_path)  # skills folder is outside the working folder
     cap = skills_capability(skills_dir)
-    assert sorted(s.name for s in cap.skills) == ["coherence", "consistency", "fluency", "relevance"]
+    assert sorted(s.name for s in cap.skills) == ["coherence", "consistency", "fluency", "leak_check", "relevance"]
     assert all(s.description for s in cap.skills)
 
 
