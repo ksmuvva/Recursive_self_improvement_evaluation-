@@ -2,7 +2,8 @@
 
 For every metric, a scoring model gets the metric's SKILL.md (definition,
 anchors, SME steps, finding labels, severity, scoring rules, worked example),
-the rubric's principles, and the source and summary texts. It returns a
+the rubric's principles, the source and summary texts, and the lessons earlier
+trusted runs recorded (the same ones the agent sees). It returns a
 ``CriterionScore``: findings with quotes, chain-of-thought reasoning, the
 candidate scores it weighed (tree of thought), the score and a rationale.
 
@@ -96,10 +97,26 @@ def _input(metric: Metric, source_text: str | None, summary_text: str, rubric: R
     return "\n\n".join(p for p in parts if p)
 
 
-def build_scorer(metric: Metric, skills_dir: Path | None, model: Any, extra_skill: str = "") -> Agent:
+def lessons_text(lessons: list[str] | None) -> str:
+    """Lessons from earlier trusted runs, as the scorers see them. Empty when there are none."""
+    if not lessons:
+        return ""
+    lines = [
+        "# Lessons from earlier runs",
+        "Recorded by this evaluator in earlier runs that passed the self-check. Apply a lesson only",
+        "when it concerns this metric and this kind of summary. The skill above always wins: a lesson",
+        "never changes a definition, anchor, finding label or scoring rule.",
+    ]
+    return "\n".join(lines + [f"- {lesson}" for lesson in lessons])
+
+
+def build_scorer(metric: Metric, skills_dir: Path | None, model: Any, extra_skill: str = "",
+                 lessons: list[str] | None = None) -> Agent:
     instructions = SCORER_INSTRUCTIONS + "\n\n# Skill\n\n" + skill_text(skills_dir, metric)
     if extra_skill:
         instructions += "\n\n# Supporting skill\n\n" + extra_skill
+    if lessons:
+        instructions += "\n\n" + lessons_text(lessons)
     kwargs: dict[str, Any] = dict(
         name=f"{metric.name}_scorer",
         instructions=instructions,
@@ -113,11 +130,11 @@ def build_scorer(metric: Metric, skills_dir: Path | None, model: Any, extra_skil
 async def score_metric(
     metric: Metric, rubric: Rubric, source_text: str | None, summary_text: str,
     *, skills_dir: Path | None = None, model: Any = None, max_tries: int = MAX_TRIES,
-    say: Callable[[str], None] | None = None,
+    say: Callable[[str], None] | None = None, lessons: list[str] | None = None,
 ) -> MetricResult:
     say = say or (lambda _text: None)
     extra = leak_skill_text(skills_dir, rubric) if metric.name in leak_metrics(rubric) else ""
-    scorer = build_scorer(metric, skills_dir, model, extra)
+    scorer = build_scorer(metric, skills_dir, model, extra, lessons)
     prompt = _input(metric, source_text, summary_text, rubric)
     result = MetricResult(score=None)
     feedback = ""
@@ -157,10 +174,12 @@ async def score_metric(
 async def score_summary(
     rubric: Rubric, source_text: str | None, summary_text: str, metrics: list[Metric],
     *, skills_dir: Path | None = None, model: Any = None, say: Callable[[str], None] | None = None,
+    lessons: list[str] | None = None,
 ) -> dict[str, MetricResult]:
     """Score every metric, one scoring model call per metric, run concurrently."""
     results = await asyncio.gather(*[
-        score_metric(m, rubric, source_text, summary_text, skills_dir=skills_dir, model=model, say=say)
+        score_metric(m, rubric, source_text, summary_text, skills_dir=skills_dir, model=model, say=say,
+                     lessons=lessons)
         for m in metrics
     ])
     return {m.name: r for m, r in zip(metrics, results)}

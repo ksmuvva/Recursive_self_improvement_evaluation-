@@ -196,3 +196,26 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
     # The agent's HTML page is copied out, and the final report is written as HTML too.
     assert (tmp_path / "out" / "draft.html").read_text().startswith("<!DOCTYPE html>")
     assert outcome.report_html.read_text().count('class="score') >= 12
+
+
+@pytest.mark.parametrize("memory", [True, False])
+async def test_the_run_hands_earlier_lessons_to_the_scorers(sample_dirs, tmp_path, monkeypatch, memory):
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "lessons.jsonl").write_text(
+        json.dumps({"lessons": ["Watch for invented numbers."], "trusted": True}) + "\n"
+        + json.dumps({"lessons": ["A lesson from a run that failed."], "trusted": False}) + "\n")
+    seen = {}
+
+    async def fake_run(inv, settings, options, context):
+        seen["lessons"] = context.lessons  # what score_summary will pass to the metric scorers
+        return good_report()
+
+    monkeypatch.setattr("rsi_eval.runner._run_local", fake_run)
+    sources, summaries = sample_dirs
+    await run_evaluation(
+        RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
+                    state_dir=tmp_path / "state"),
+        AgentOptions(tools_dir=tmp_path / "no_tools", skills_dir=tmp_path / "no_skills",
+                     memory=memory, mode="local"),
+    )
+    assert seen["lessons"] == (["Watch for invented numbers."] if memory else [])

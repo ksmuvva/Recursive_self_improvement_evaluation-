@@ -48,6 +48,7 @@ class EvalContext:
     unresolved: list[str] = field(default_factory=list)
     skills_dir: Path | None = None  # metric skills, read by tools that score
     scorer_model: Any = None  # model for tools that call a model to score (None = SDK default)
+    lessons: list[str] = field(default_factory=list)  # lessons from earlier trusted runs, for the scorers
     # Citation precision (tool two): the format config, the judging model, and the results
     citation_config: Any = None
     citation_judge: Any = None

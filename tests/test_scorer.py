@@ -102,3 +102,25 @@ async def test_score_summary_tool_scores_every_metric(rubric, inv):
     assert out["metrics"]["consistency"]["score"]["score"] == 2
     assert all(m["open_problems"] == [] for m in out["metrics"].values())
     assert out["verdict"] == "fail"
+
+
+async def test_scorers_get_the_lessons_from_earlier_runs(rubric, inv):
+    lesson = "Check every date in the summary against the source before scoring consistency."
+    model = FakeScorer({m: [s] for m, s in RUN2.items()})
+    ctx = EvalContext(inventory=inv, rubric=rubric, skills_dir=ROOT / "skills", scorer_model=model,
+                      lessons=[lesson])
+    tool = next(t for t in load_tools(ROOT / "tools") if t.name == "score_summary")
+    args = json.dumps({"source_file": "solar_report.md", "summary_file": "solar_report_Run2_summary.txt",
+                       "metrics": None})
+    await tool.on_invoke_tool(ToolContext(context=ctx, tool_name=tool.name, tool_call_id="1",
+                                          tool_arguments=args), args)
+    assert len(model.seen) == 4
+    for instructions, _ in model.seen:  # every metric scorer sees them, after its skill
+        assert "# Lessons from earlier runs" in instructions and f"- {lesson}" in instructions
+        assert instructions.index("# Skill") < instructions.index("# Lessons from earlier runs")
+
+
+async def test_scorers_get_no_lessons_section_when_there_are_none(rubric, inv):
+    model = FakeScorer({"coherence": [RUN2["coherence"]]})
+    await score_metric(rubric.metric("coherence"), rubric, *texts(inv), skills_dir=ROOT / "skills", model=model)
+    assert "Lessons from earlier runs" not in model.seen[0][0]
