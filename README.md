@@ -148,7 +148,10 @@ Windows; local mode never imports them. Force either mode with
    appended to `.rsi_state/lessons.jsonl`. In sandbox mode the SDK's `Memory`
    capability also turns each run into consolidated memory
    (`.rsi_state/memories/`) shown to the agent next time; in local mode the most
-   recent lessons from `lessons.jsonl` are shown instead.
+   recent lessons from `lessons.jsonl` are shown instead. In both modes the four
+   metric scorers inside `score_summary` also get the most recent lessons from
+   trusted runs, after their skill, so what earlier runs learned can change the
+   scores themselves (the skill's rules always win over a lesson).
 3. **Summaries (optional, `--refine`).** The agent writes an improved summary as
    the next run (e.g. `contract_Run3_summary.md` in `output/refined/`) and
    evaluates it too.

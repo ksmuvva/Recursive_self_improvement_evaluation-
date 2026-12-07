@@ -16,6 +16,7 @@ from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve
 from .citations import load_citation_config
 from .commentary import Commentary
 from .inventory import Inventory, build_inventory
+from .local_mode import recent_lessons
 from .render import render_markdown
 from .render_html import render_html
 from .report import EvaluationReport, unreliable_runs
@@ -164,6 +165,9 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions,
         scorer_model=options.model,
         not_evaluated=not_evaluated,
         commentary=commentary,
+        # The scorers inside score_summary get the same lessons the agent gets, so what
+        # earlier runs learned can change how summaries are scored, not only how the agent works.
+        lessons=recent_lessons(settings.state_dir) if options.memory else [],
     )
     _set_up_citations(context, options)
     options = _set_up_semantic(context, options)
