@@ -26,6 +26,7 @@ from .report import EvaluationReport
 from .citations import DEFAULT_CITATION_CONFIG
 from .rubric import DEFAULT_RUBRIC, load_rubric
 from .self_check import EvalContext, finish_when_accepted, submit_evaluation
+from .semantic_judgment import DEFAULT_SEMANTIC_CONFIG
 
 AGENT_NAME = "RSIEvaluator"
 
@@ -53,6 +54,8 @@ class AgentOptions:
     citations_path: Path | None = DEFAULT_CITATION_CONFIG  # citation format for citation_precision
     citation_model: str | None = None  # None = the agent's model
     citation_reasoning: str | None = "high"  # reasoning effort for the citation judge
+    semantic_config_path: Path | None = DEFAULT_SEMANTIC_CONFIG  # bands and model for semantic_judgment
+    embedding_model: str | None = None  # None = the model in the semantic judgment settings
     extra_tools: list[Tool] = field(default_factory=list)
     extra_instructions: str = ""
 

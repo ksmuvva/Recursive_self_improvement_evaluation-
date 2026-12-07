@@ -66,6 +66,14 @@ async def run(sample_dirs, tmp_path, mode, skills_dir=None):
     )
 
 
+class _FakeEmbedder:
+    def __init__(self, model):
+        self.model = model
+
+    async def embed(self, texts):
+        return [[1.0, float(len(t) % 7)] for t in texts]
+
+
 @pytest.mark.parametrize("mode", ["sandbox", "local"])
 async def test_agent_revises_until_self_check_passes(mode, sample_dirs, tmp_path, monkeypatch):
     flawed = good_report()
@@ -153,9 +161,11 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
         ("allowed_score_range", {"criterion": "consistency", "source_file": "solar_report.md",
                                  "summary_file": "solar_report_Run2_summary.txt", "findings": findings}),
         ("write_html_report", {"report": good_report().model_dump(), "file_name": "draft"}),
+        ("semantic_judgment", {"source_file": "solar_report.md"}),
         submit(good_report()),
     ])
     use_model(monkeypatch, model)
+    monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
     sources, summaries = sample_dirs
     outcome = await run_evaluation(
         RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",

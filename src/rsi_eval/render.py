@@ -94,6 +94,39 @@ def consistency_markdown(results: list) -> list[str]:
     return lines
 
 
+def semantic_markdown(results: list) -> list[str]:
+    """Semantic judgment: the cosine similarity of every pair of runs, per source."""
+    if not results:
+        return []
+    lines = ["## Semantic judgment across runs", "",
+             "Each pair of runs is compared by the cosine similarity of their embeddings (1 = same meaning). "
+             "The runs are compared with each other only, not with the source.", "",
+             "| Source | Pair | Overall cosine | Band | Avg sentence A→B / B→A | Coverage A / B |",
+             "|---|---|---|---|---|---|"]
+    for r in results:
+        for p in r.pairs:
+            lines.append(f"| {_cell(r.source_file)} | {p.run_a} vs {p.run_b} | {p.cosine:.2f} | {_cell(p.band)} | "
+                         f"{_num(p.avg_a_to_b)} / {_num(p.avg_b_to_a)} | "
+                         f"{_pct(p.coverage_a)} / {_pct(p.coverage_b)} |")
+        for e in r.errors:
+            lines.append(f"| {_cell(r.source_file)} | error | | {_cell(e)} | | |")
+    lines.append("")
+    for r in results:
+        for p in r.pairs:
+            for run, items in ((p.run_a, p.only_in_a), (p.run_b, p.only_in_b)):
+                if items:
+                    lines.append(f"Only in {run} ({r.source_file}, {p.run_a} vs {p.run_b}):")
+                    lines += [f"- {_cell(m.sentence)}" for m in items]
+                    lines.append("")
+        if r.page:
+            lines += [f"Full page: `output/{r.page}`", ""]
+    return lines
+
+
+def _num(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.2f}"
+
+
 def _verdict(verdict: str, unreliable: bool) -> str:
     return f"{verdict} (unreliable)" if unreliable else verdict
 
@@ -186,6 +219,7 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
 
     lines += citation_markdown(list(ctx.citation_results.values()))
     lines += consistency_markdown(list(ctx.consistency_results.values()))
+    lines += semantic_markdown(list(ctx.semantic_results.values()))
 
     if report.unmatched_sources or report.unmatched_summaries:
         lines += ["## Unmatched files", ""]

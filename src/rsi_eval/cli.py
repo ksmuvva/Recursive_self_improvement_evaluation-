@@ -43,6 +43,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--citation-model", default=None, help="Model that judges citations (default: --model)")
     p.add_argument("--citation-reasoning", default="high", choices=["low", "medium", "high"],
                    help="Reasoning effort for the citation judge")
+    p.add_argument("--semantic-config", type=Path, default=Path("rubric") / "semantic_judgment.json",
+                   help="Bands and embedding model for the semantic_judgment tool")
+    p.add_argument("--embedding-model", default=None,
+                   help="Embedding model for semantic_judgment (default: the one in --semantic-config)")
     return p
 
 
@@ -85,6 +89,8 @@ def main(argv: list[str] | None = None) -> None:
                 citations_path=args.citations,
                 citation_model=args.citation_model,
                 citation_reasoning=args.citation_reasoning,
+                semantic_config_path=args.semantic_config,
+                embedding_model=args.embedding_model,
             ),
         )
     )

@@ -258,6 +258,22 @@ def _consistency_section(results: list) -> str:
     return "".join(out)
 
 
+def _semantic_section(results: list) -> str:
+    """Semantic judgment: per source, every run against every run by cosine similarity."""
+    from .semantic_judgment import SEMANTIC_CSS, matrix_table, pair_section
+
+    out = ["<h2>Semantic judgment across runs</h2>",
+           '<p class="muted">Cosine similarity of the runs\' embeddings (1 = same meaning). The runs are compared '
+           "with each other only, not with the source.</p>", f"<style>{SEMANTIC_CSS}</style>"]
+    for r in results:
+        page = f' · full page: <a href="{_e(r.page)}">{_e(r.page)}</a>' if r.page else ""
+        out.append(f'<div class="card"><h3>{_e(r.source_file)}: {_e(" vs ".join(r.runs))}</h3>'
+                   f'<div class="muted">{_e(", ".join(r.summary_files))} · {_e(r.model)}{page}</div>'
+                   + matrix_table(r) + "".join(pair_section(p) for p in r.pairs)
+                   + (f"<p><b>Errors:</b> {_e('; '.join(r.errors))}</p>" if r.errors else "") + "</div>")
+    return "".join(out)
+
+
 def _comparison(c: PairwiseComparison) -> str:
     def items(title, values):
         return (f"<p><b>{_e(title)}</b></p><ul class=tight>{''.join(f'<li>{_e(v)}</li>' for v in values)}</ul>"
@@ -290,6 +306,7 @@ def render_html(
     not_evaluated: dict[str, tuple[str, list[str]]] | None = None,
     citations: list | None = None,
     consistency: list | None = None,
+    semantic: list | None = None,
     title: str = "Summary evaluation report",
     generated_at: str | None = None,
 ) -> str:
@@ -333,6 +350,8 @@ def render_html(
         body.append(_citations_section(citations))
     if consistency:
         body.append(_consistency_section(consistency))
+    if semantic:
+        body.append(_semantic_section(semantic))
 
     if report.unmatched_sources or report.unmatched_summaries:
         items = [f"<li>Source with no summary: {_e(s)}</li>" for s in report.unmatched_sources]

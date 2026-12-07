@@ -263,6 +263,44 @@ and JSON reports list the rows that are not consistent. The self-check asks the
 agent to run the tool on every source with two or more runs that have citations.
 It uses the same model and reasoning options as tool two.
 
+## Tool four: semantic judgment
+
+When one source has two or more summaries, `semantic_judgment`
+(`tools/semantic_judgment.py`, code in `src/rsi_eval/semantic_judgment.py`)
+measures how close the runs are in meaning. The runs are compared **with each
+other only, never with the source**. Every pair is compared (Run1 vs Run2, Run1
+vs Run3, Run2 vs Run3, ...).
+
+1. Code splits each run into sentences and leaves out citations (tool three
+   compares those) and short `Label: value` fields.
+2. Each run, and each sentence, is turned into an embedding with the OpenAI
+   embeddings API (`text-embedding-3-small` by default, uses `OPENAI_API_KEY`).
+   **There is no vector database or embedding store**: vectors are held in memory
+   for one run and then dropped. Cosine similarity is plain Python.
+3. For every pair of runs it reports:
+   - **overall similarity**: the whole of one run against the whole of the other;
+   - **sentence by sentence**: each sentence against its closest sentence in the
+     other run, labelled *Same meaning*, *Similar / reworded* or *No real match*;
+   - **average sentence similarity** and **coverage** (share of sentences with a
+     match) in both directions, and the sentences that are **only in one run**.
+
+Why both levels: two summaries of the same source usually score high as wholes
+even when one leaves out or adds facts, so the overall figure alone hides where
+runs differ. Cosine measures closeness of meaning; it does not reliably catch a
+contradiction ("costs fell" vs "costs rose" can still score high) or say which
+run is right. Use tool three and the SME consistency metric for that.
+
+The bands are in `rubric/semantic_judgment.json` (`bands` for whole runs,
+`sentence_bands` and `match_min` for sentences), so cut-offs change without code.
+The defaults (0.90 almost the same, 0.75 similar, 0.60 partly similar, 0.50 low,
+below 0.50 very low; sentences 0.85 same, 0.70 reworded) are a starting point:
+calibrate them on a few pairs you already know are the same or different.
+
+The page is written to `output/semantic_judgment_<source>_run1_run2.html` and is
+also in the run's HTML, Markdown and JSON reports. The self-check asks the agent
+to run the tool on every source with two or more readable runs. Options:
+`--semantic-config <file>` and `--embedding-model <name>`.
+
 ## HTML report
 
 Every run writes `output/evaluation_<time>.html`: one self-contained page (no
@@ -334,14 +372,17 @@ src/rsi_eval/
   citations.py     tool two's exact parts: find, expand and fetch citations, count precision
   citation_judge.py tool two's model part: the DSPy citation check
   citation_consistency.py tool three: the DSPy run-vs-run comparison and its HTML table
+  semantic_judgment.py tool four: embeddings in memory, cosine per pair of runs and per sentence
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
   render_html.py   HTML report
   cli.py           rsi-eval command
 rubric/            sme_metrics.json: the SME metrics, anchors, steps and verdict rule;
-                   citations.json: the citation format tool two reads
+                   citations.json: the citation format tool two reads;
+                   semantic_judgment.json: bands and embedding model for tool four
 tools/             evaluation_cases.py (tool one), citation_precision.py (tool two),
-                   citation_consistency.py (tool three), html_report.py; add your own tools here
+                   citation_consistency.py (tool three), semantic_judgment.py (tool four),
+                   html_report.py; add your own tools here
 skills/            one skill per SME metric
 examples/sample/   two sources, three summaries (Run2 of the solar report has errors)
 tests/             offline tests, including a full agent run with a scripted model
