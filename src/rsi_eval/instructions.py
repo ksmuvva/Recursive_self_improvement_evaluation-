@@ -135,6 +135,30 @@ def rubric_section(rubric) -> str:
     return "\n".join(lines) + "\n"
 
 
+NO_SCORING = """\
+Summary scoring is one of them, so this run does not score the summaries. Leave
+out everything under "What a good evaluation looks like": no metric scores, no
+findings, no issues, no run comparisons, no trend, and no skills to load. Run
+the tools you do have on every source and summary they apply to, then submit.
+In the report still list every source with all its runs, and give every run
+`scores: []`, `verdict: "not_scored"` and `issues: []`, and every source
+`comparisons: []` and `trend: null`. In `self_critique` say which tools you ran
+and on what.
+"""
+
+
+def tools_section(not_chosen: tuple[str, ...]) -> str:
+    """What the user switched off for this run, and what that changes in the agent's work."""
+    from .tool_choice import SCORING_TOOL
+
+    names = ", ".join(f"`{n}`" for n in not_chosen)
+    text = ("## Tools for this run\n"
+            f"The user switched these tools off for this run: {names}. You do not have them. Do not do\n"
+            "their work another way, and do not treat their absence as a problem: the report will say\n"
+            "they were not chosen. Use the tools you do have as you see fit.\n")
+    return text + (NO_SCORING if SCORING_TOOL in not_chosen else "")
+
+
 def build_instructions(
     refine: bool,
     *,
@@ -142,18 +166,32 @@ def build_instructions(
     local: bool = False,
     skills: list[tuple[str, str]] | None = None,
     lessons: list[str] | None = None,
+    not_chosen: tuple[str, ...] = (),
 ) -> str:
     """Instructions for either mode.
 
     In sandbox mode the SDK adds its own notes on the shell, skills and memory.
     In local mode the same information comes from here: the file tools, the
     skill index, and lessons from earlier runs.
+
+    ``not_chosen`` are the tools the user left out of this run. With summary scoring
+    among them there is nothing to score, so the rubric, refining and the skills
+    are left out too.
     """
-    parts = [BASE_INSTRUCTIONS, rubric_section(rubric), REFINE_ON if refine else REFINE_OFF]
+    from .tool_choice import SCORING_TOOL
+
+    scoring = SCORING_TOOL not in not_chosen
+    parts = [BASE_INSTRUCTIONS]
+    if scoring:
+        parts += [rubric_section(rubric), REFINE_ON if refine else REFINE_OFF]
+    else:
+        parts.append(REFINE_OFF)
     if local:
         parts.append(LOCAL_TOOLS)
-        if skills:
+        if skills and scoring:
             parts.append(_skills_section(skills))
         if lessons:
             parts.append(_lessons_section(lessons))
+    if not_chosen:
+        parts.append(tools_section(not_chosen))
     return "\n".join(parts)

@@ -58,12 +58,27 @@ def build_manifest(inv: Inventory, settings: RunSettings, with_memory: bool):
     return Manifest(entries=entries)
 
 
+def _set_up_tool_choice(context: EvalContext, options: AgentOptions) -> None:
+    """Record which tools the user chose for this run, for the self-check and the reports.
+
+    With summary scoring left out, the report lists the summaries without scoring them.
+    """
+    from .discovery import load_tools
+    from .tool_choice import SCORING_TOOL, choosable
+
+    names = [t.name for t in load_tools(options.tools_dir)] + [t.name for t in options.extra_tools]
+    context.not_chosen = tuple(options.not_chosen)
+    context.chosen = tuple(n for n in choosable(names) if n not in options.not_chosen)
+    context.scoring_required = SCORING_TOOL not in options.not_chosen
+
+
 def _set_up_citations(context: EvalContext, options: AgentOptions) -> None:
     """Load the citation format, and the judging model for the citation tools that are in use."""
     from .discovery import load_tools
 
     context.citation_config = load_citation_config(options.citations_path)
     names = {t.name for t in load_tools(options.tools_dir)} | {t.name for t in options.extra_tools}
+    names -= options.skip_tools  # a tool the user left out of this run is not asked for
     context.citations_required = context.citation_config is not None and "citation_precision" in names
     context.consistency_required = "citation_consistency" in names
     if not (context.citations_required or context.consistency_required):
@@ -105,6 +120,7 @@ def _set_up_semantic(context: EvalContext, options: AgentOptions) -> AgentOption
     )
 
     names = {t.name for t in load_tools(options.tools_dir)} | {t.name for t in options.extra_tools}
+    names -= options.skip_tools  # a tool the user left out of this run is not asked for
     if "semantic_judgment" not in names:
         context.semantic_required = False
         return options
@@ -181,6 +197,7 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions,
         # earlier runs learned can change how summaries are scored, not only how the agent works.
         lessons=recent_lessons(settings.state_dir) if options.memory else [],
     )
+    _set_up_tool_choice(context, options)
     _set_up_citations(context, options)
     options = _set_up_semantic(context, options)
     if options.on_rate_limit is None:  # a wait for the model's rate limit is said in the commentary
@@ -264,6 +281,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
         "citation_consistency": [r.model_dump() for r in ctx.consistency_results.values()],
         "semantic_judgment": [r.model_dump() for r in ctx.semantic_results.values()],
         "semantic_judgment_skipped": ctx.semantic_skipped,
+        "tools": {"chosen": list(ctx.chosen), "not_chosen": list(ctx.not_chosen)},
         "self_check": {
             "attempts": ctx.attempts,
             "problems_per_attempt": ctx.history,
@@ -281,7 +299,8 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
                     not_evaluated=ctx.not_evaluated, citations=list(ctx.citation_results.values()),
                     consistency=list(ctx.consistency_results.values()),
                     semantic=list(ctx.semantic_results.values()),
-                    semantic_skipped=ctx.semantic_skipped),
+                    semantic_skipped=ctx.semantic_skipped,
+                    chosen=ctx.chosen, not_chosen=ctx.not_chosen),
         encoding="utf-8")
 
     # Keep every run's lessons and self-check history: the raw material for

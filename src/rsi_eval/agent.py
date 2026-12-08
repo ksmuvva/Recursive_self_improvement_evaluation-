@@ -61,6 +61,7 @@ class AgentOptions:
     semantic_config_path: Path | None = DEFAULT_SEMANTIC_CONFIG  # bands and model for semantic_judgment
     embedding_model: str | None = None  # None = OPENAI_EMBEDDING_MODEL; neither set = semantic_judgment is off
     skip_tools: frozenset[str] = frozenset()  # tools in tools/ that are switched off for this run
+    not_chosen: tuple[str, ...] = ()  # the tools the user left out of this run (see tool_choice.py)
     reasoning_summaries: bool = False  # ask the model for reasoning summaries (shown in the commentary)
     on_rate_limit: Callable[[str], None] | None = None  # told when the agent waits for the model's rate limit
     extra_tools: list[Tool] = field(default_factory=list)
@@ -129,6 +130,7 @@ def build_local_agent(options: AgentOptions) -> Agent[EvalContext]:
         local=True,
         skills=skill_index(options.skills_dir),
         lessons=recent_lessons(options.state_dir) if options.memory else [],
+        not_chosen=options.not_chosen,
     )
     return Agent[EvalContext](
         **_common_kwargs(options, local_tools(options.skills_dir), instructions)
@@ -151,7 +153,8 @@ def build_sandbox_agent(options: AgentOptions, manifest=None):
 
     return SandboxAgent[EvalContext](
         **_common_kwargs(
-            options, [], build_instructions(options.refine, rubric=load_rubric(options.rubric_path))
+            options, [], build_instructions(options.refine, rubric=load_rubric(options.rubric_path),
+                                            not_chosen=options.not_chosen)
         ),
         capabilities=capabilities,
         default_manifest=manifest,

@@ -53,6 +53,31 @@ This evaluates everything in `User_input` and writes the reports (HTML, JSON, Ma
 to `output/`. With the virtual environment active (`.\.venv\Scripts\Activate.ps1`),
 `process_summary` on its own works from any folder.
 
+### Choosing the tools for a run
+
+At the start you are asked which tools to run:
+
+```
+Which tools do you want to run? 0 = all tools, 1 = choose tools: 1
+Tools you can choose:
+  1. score_summary: Score one summary against its source on the rubric metrics, ...
+  2. citation_precision: Check every citation in one summary against the cited parts of its source.
+  3. citation_consistency: Compare the citations of every summary run of one source with each other ...
+  4. semantic_judgment: Compare every summary run of one source with each other ...
+Numbers of the tools to run (for example 1 2 3 4, or 1/2, or 4): 2 4
+```
+
+- `0` runs everything. `1` shows the list; type the numbers of the tools you want, separated
+  by spaces, commas or slashes.
+- The agent gets the chosen tools and the tools they need. It still decides for itself when
+  and how to use them.
+- A report is always written. It says which tools were chosen and which were not. Without
+  `score_summary` the summaries are listed but not scored.
+- To choose without being asked: `uv run process_summary --run-tools 2,4` (numbers or names),
+  or `--run-tools all`. With no terminal to ask on (a script, a scheduled run), all tools run.
+
+### PDFs
+
 PDFs are converted to JSON first, into `User_input/json/`, and the evaluation runs on
 that copy. A PDF breaks sentences at page ends and repeats headers and footers; the
 JSON has them joined up. An interview transcript PDF (`QUESTION n` / `ANSWER` blocks)

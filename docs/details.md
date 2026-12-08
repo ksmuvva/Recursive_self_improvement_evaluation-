@@ -469,6 +469,31 @@ def word_count(text: str) -> int:
 To export only some of a file's tools, define `TOOLS = [...]`. Files starting
 with `_` are ignored. Two tools with the same name are an error.
 
+## Choosing the tools for a run
+
+At the start of a run the command line asks `0 = all tools, 1 = choose tools`.
+With `1` it lists the tools that can be chosen, numbered, and reads the numbers
+(`1 2 3 4`, `1/2`, `4`). `--run-tools 2,4` (numbers or names) or `--run-tools all`
+gives the choice without the question. With no terminal to ask on, all tools run.
+The code is in `src/rsi_eval/tool_choice.py`.
+
+- **What can be chosen**: every tool in `tools/`, except the two every run needs
+  (`find_evaluation_cases`, `note`) and the helpers that only serve one tool. A
+  tool you add to `tools/` appears in the list without a change.
+- **Dependencies**: a chosen tool brings the tools it needs. `score_summary`
+  needs `open_evaluation_case`, `allowed_score_range` and `write_html_report`;
+  they are on when it is chosen and off when it is not (`NEEDS` in
+  `tool_choice.py`). No main tool needs another main tool.
+- **The agent**: it is given the chosen tools and their dependencies only, and
+  is told which tools the user switched off. It still decides for itself when
+  and how to use what it has. The self-check does not ask for a tool that was
+  not chosen.
+- **The report**: always written. It names the tools chosen and not chosen
+  (`tools` in the JSON). Without `score_summary` the run does not score the
+  summaries: the agent lists every source and run with `scores: []` and
+  `verdict: "not_scored"`, the self-check accepts exactly that, and the report
+  shows the files as "not scored" with the chosen tools' sections below.
+
 ## Adding skills
 
 `skills/` holds one skill per SME metric plus `leak_check`. These are generated:

@@ -315,9 +315,15 @@ def render_html(
     consistency: list | None = None,
     semantic: list | None = None,
     semantic_skipped: str | None = None,
+    chosen: tuple[str, ...] = (),
+    not_chosen: tuple[str, ...] = (),
     title: str = "Summary evaluation report",
     generated_at: str | None = None,
 ) -> str:
+    from .render import NO_SCORING_NOTE
+    from .tool_choice import SCORING_TOOL
+
+    scoring = SCORING_TOOL not in not_chosen  # False = the user left summary scoring out of this run
     metrics = _metric_order(report, rubric)
     runs = [run for ev in report.evaluations for run in ev.runs]
     counts = {v: sum(r.verdict == v for r in runs) for v in VERDICT_LABEL}
@@ -326,11 +332,14 @@ def render_html(
 
     body = [f"<h1>{_e(title)}</h1>",
             f'<div class="muted">{_e(rubric.name if rubric else "Scoring rubric")} · generated {_e(stamp)}</div>']
-    if rubric is not None:
+    if rubric is not None and scoring:
         scale = ", ".join(f"{k} {v}" for k, v in rubric.scale.labels.items())
         body.append(f'<div class="muted">Scale: {_e(scale)}. Verdict: {_e(rubric.verdict_rule.description)}</div>')
-    stats = [("Sources", len(report.evaluations)), ("Summaries", len(runs))] + [
-        (VERDICT_LABEL[v], counts[v]) for v in VERDICT_LABEL]
+    if not_chosen:
+        body.append(f'<div class="card"><b>Tools chosen for this run:</b> {_e(", ".join(chosen) or "none")}<br>'
+                    f'<b>Not chosen, so not run:</b> {_e(", ".join(not_chosen))}</div>')
+    stats = [("Sources", len(report.evaluations)), ("Summaries", len(runs))] + (
+        [(VERDICT_LABEL[v], counts[v]) for v in VERDICT_LABEL] if scoring else [])
     body.append('<div class="stats">' + "".join(f'<div class="stat"><b>{n}</b>{_e(k)}</div>' for k, n in stats)
                 + "</div>")
 
@@ -343,8 +352,16 @@ def render_html(
                         f"{_e(', '.join(sums) or 'none')}.</li>" for src, (why, sums) in not_evaluated.items())
         body.append('<div class="card alert"><b>Not evaluated: the source looks unreadable.</b>'
                     f"<ul class=tight>{items}</ul></div>")
-    body.append("<h2>All scores</h2>" + _overview(report, metrics, rubric, unreliable))
-    for ev in report.evaluations:
+    if scoring:
+        body.append("<h2>All scores</h2>" + _overview(report, metrics, rubric, unreliable))
+    else:  # the files that were looked at, without scores
+        rows = "".join(f"<tr><td>{_e(ev.source_file)}</td><td>{_e(run.summary_file)}</td>"
+                       f"<td>{_e(run.run or '')}</td><td>Not scored</td></tr>"
+                       for ev in report.evaluations for run in ev.runs)
+        body.append(f'<h2>Summaries</h2><div class="card"><p>{_e(NO_SCORING_NOTE)}</p></div>'
+                    "<table><thead><tr><th>Source</th><th>Summary</th><th>Run</th><th>Summary scoring</th></tr>"
+                    f"</thead><tbody>{rows}</tbody></table>")
+    for ev in report.evaluations if scoring else []:
         body.append(f"<h2>{_e(ev.source_file)}</h2>")
         if len(ev.runs) > 1:
             body.append(_trend_table(ev.runs, metrics, rubric))

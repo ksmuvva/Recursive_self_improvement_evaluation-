@@ -10,7 +10,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Verdict = Literal["pass", "needs_improvement", "fail"]
+# "not_scored" is for a run where the user left summary scoring out: the summary is listed, not judged.
+Verdict = Literal["pass", "needs_improvement", "fail", "not_scored"]
+NOT_SCORED = "not_scored"
 RunRelation = Literal["equivalent", "minor_differences", "materially_different"]
 
 

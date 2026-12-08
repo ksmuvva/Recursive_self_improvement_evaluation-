@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 from pathlib import Path
 
 from .agent import AgentOptions, resolve_mode
@@ -14,6 +15,7 @@ from .env import EMBEDDING_MODEL_ENV, load_env_file
 from .rubric import DEFAULT_RUBRIC, load_rubric
 from .runner import RunSettings, run_evaluation
 from .semantic_judgment import resolve_embedding_model
+from .tool_choice import ToolChoice, ask, choosable, choose, from_text
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -26,6 +28,10 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--output", type=Path, default=Path("output"), help="Where reports are written")
     p.add_argument("--state", type=Path, default=Path(".rsi_state"), help="The agent's memory between runs")
     p.add_argument("--tools", type=Path, default=Path("tools"), help="Folder of tool files")
+    p.add_argument("--run-tools", default=None, metavar="CHOICE",
+                   help="Which tools this run uses: 'all', or numbers or names from the list, e.g. "
+                        "--run-tools 2,4. Without it you are asked at the start (0 = all tools, 1 = choose); "
+                        "with no terminal to ask on, all tools run.")
     p.add_argument("--skills", type=Path, default=Path("skills"), help="Folder of skills (SKILL.md)")
     p.add_argument(
         "--rubric", type=Path, default=DEFAULT_RUBRIC,
@@ -72,6 +78,30 @@ def semantic_status(tool_names: list[str], cli_model: str | None) -> str | None:
     return f"Semantic judgment: on, embedding model {model} (from {where})"
 
 
+def tools_for_this_run(args: argparse.Namespace, tools: list) -> ToolChoice:
+    """Which tools the agent gets: from ``--run-tools``, else asked on the terminal, else all.
+
+    The question is only asked when someone can answer it. A run with no terminal (a
+    script, a scheduled job) uses all tools.
+    """
+    names = [t.name for t in tools]
+    can = choosable(names)
+    chosen: list[str] | None = None
+    if args.run_tools is not None:
+        try:
+            chosen = from_text(args.run_tools, can)
+        except ValueError as exc:
+            raise SystemExit(f"--run-tools: {exc}") from None
+    elif can and sys.stdin is not None and sys.stdin.isatty():
+        by_name = {t.name: t for t in tools}
+        chosen = ask([(n, (by_name[n].description or "").strip().split("\n")[0]) for n in can])
+    choice = choose(names, chosen)
+    if choice.not_chosen:
+        print(f"Tools for this run: {', '.join(choice.chosen)}")
+        print(f"Not chosen: {', '.join(choice.not_chosen)}")
+    return choice
+
+
 def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(argv)
     load_env_file(args.env_file)
@@ -90,7 +120,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Rubric: {rubric.name} ({', '.join(rubric.metric_names)})")
     print(f"Mode: {resolve_mode(args.mode)}")
     print(f"Readable formats: {', '.join(supported_extensions())}")
-    status = semantic_status([t.name for t in tools], args.embedding_model)
+    choice = tools_for_this_run(args, tools)
+    status = semantic_status([t.name for t in tools if t.name not in choice.skip], args.embedding_model)
     if status:
         print(status)
     commentary = Commentary(enabled=not args.quiet)
@@ -121,6 +152,8 @@ def main(argv: list[str] | None = None) -> None:
                 semantic_config_path=args.semantic_config,
                 embedding_model=args.embedding_model,
                 reasoning_summaries=args.show_reasoning,
+                skip_tools=choice.skip,
+                not_chosen=choice.not_chosen,
             ),
             commentary=commentary,
         )

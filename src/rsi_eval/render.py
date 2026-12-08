@@ -151,8 +151,21 @@ def _verdict(verdict: str, unreliable: bool) -> str:
     return f"{verdict} (unreliable)" if unreliable else verdict
 
 
+NO_SCORING_NOTE = ("Summary scoring was not chosen for this run, so the summaries were not scored: there are no "
+                   "metric scores, verdicts or issues below.")
+
+
+def tools_note(chosen: tuple[str, ...], not_chosen: tuple[str, ...]) -> list[str]:
+    """Which tools the user chose for this run. Nothing when all tools ran."""
+    if not not_chosen:
+        return []
+    return [f"**Tools chosen for this run:** {', '.join(chosen) or 'none'}  ",
+            f"**Not chosen, so not run:** {', '.join(not_chosen)}", ""]
+
+
 def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
     lines = ["# Summary evaluation report", ""]
+    lines += tools_note(ctx.chosen, ctx.not_chosen)
     unreliable = unreliable_runs(report, ctx.unresolved)
     if unreliable:
         lines += [(f"> **Incomplete evaluation.** The report never passed the self-check, so "
@@ -172,20 +185,25 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
                 if s.criterion not in criteria:
                     criteria.append(s.criterion)
     lines += ["## Overview", ""]
-    lines.append("| Source | Summary | Run | " + " | ".join(criteria) + " | Verdict | Issues |")
-    lines.append("|" + "---|" * (len(criteria) + 5))
-    for ev in report.evaluations:
-        for run in ev.runs:
-            by_name = {s.criterion: s.score for s in run.scores}
-            scores = " | ".join(str(by_name.get(c, "")) for c in criteria)
-            lines.append(
-                f"| {_cell(ev.source_file)} | {_cell(run.summary_file)} | {run.run or ''} | "
-                f"{scores} | {_verdict(run.verdict, (ev.source_file, run.summary_file) in unreliable)} | "
-                f"{len(run.issues)} |"
-            )
+    if not ctx.scoring_required:  # the files that were looked at, without scores
+        lines += [NO_SCORING_NOTE, "", "| Source | Summary | Run | Summary scoring |", "|---|---|---|---|"]
+        lines += [f"| {_cell(ev.source_file)} | {_cell(run.summary_file)} | {run.run or ''} | not scored |"
+                  for ev in report.evaluations for run in ev.runs]
+    else:
+        lines.append("| Source | Summary | Run | " + " | ".join(criteria) + " | Verdict | Issues |")
+        lines.append("|" + "---|" * (len(criteria) + 5))
+        for ev in report.evaluations:
+            for run in ev.runs:
+                by_name = {s.criterion: s.score for s in run.scores}
+                scores = " | ".join(str(by_name.get(c, "")) for c in criteria)
+                lines.append(
+                    f"| {_cell(ev.source_file)} | {_cell(run.summary_file)} | {run.run or ''} | "
+                    f"{scores} | {_verdict(run.verdict, (ev.source_file, run.summary_file) in unreliable)} | "
+                    f"{len(run.issues)} |"
+                )
     lines.append("")
 
-    for ev in report.evaluations:
+    for ev in report.evaluations if ctx.scoring_required else []:
         lines += [f"## {ev.source_file}", ""]
         if ev.trend:
             lines += [f"**Trend across runs:** {ev.trend}", ""]

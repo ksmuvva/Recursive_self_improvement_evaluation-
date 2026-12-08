@@ -27,7 +27,7 @@ from agents import (
 from .cases import is_metadata_field, split_sentences
 from .citations import has_citations
 from .inventory import Inventory
-from .report import CriterionScore, EvaluationReport, unreliable_runs  # noqa: F401
+from .report import NOT_SCORED, CriterionScore, EvaluationReport, unreliable_runs  # noqa: F401
 from .rubric import SEVERITIES, Calibration, LeakChecks, Metric, Rubric
 
 SUBMIT_TOOL_NAME = "submit_evaluation"
@@ -66,6 +66,11 @@ class EvalContext:
     semantic_required: bool = False  # the semantic_judgment tool is loaded
     semantic_results: dict[str, Any] = field(default_factory=dict)
     semantic_skipped: str | None = None  # why semantic judgment did not run (no embedding model set)
+    # The user's choice of tools for this run (tool_choice.py): the ones chosen, the ones left out,
+    # and whether the summaries are scored at all (False = summary scoring was left out).
+    chosen: tuple[str, ...] = ()
+    not_chosen: tuple[str, ...] = ()
+    scoring_required: bool = True
     # Live commentary on the terminal (None or disabled = quiet)
     commentary: Any = None
 
@@ -141,6 +146,14 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
                 problems.append(f"{where}: unknown summary_file. Use names from inventory.json.")
                 continue
             run_files.append(run.summary_file)
+            if not ctx.scoring_required:  # the user left summary scoring out: the run is listed, not judged
+                if run.scores or run.issues or run.verdict != NOT_SCORED:
+                    problems.append(f"{where}: summary scoring is switched off for this run. Give this run "
+                                    f"`scores: []`, `verdict: \"{NOT_SCORED}\"` and `issues: []`.")
+                continue
+            if run.verdict == NOT_SCORED:
+                problems.append(f"{where}: \"{NOT_SCORED}\" is only for a run with summary scoring switched "
+                                "off. Score the summary and give it a verdict.")
             if not run.scores:
                 problems.append(f"{where}: no criterion scores.")
             for s in run.scores:
@@ -168,7 +181,11 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
                 if not issue.summary_quote and not issue.source_quote:
                     problems.append(f"{where}: issue {i} has no evidence quote at all.")
 
-        if len(run_files) >= 2:
+        if not ctx.scoring_required:
+            if ev.comparisons or ev.trend:
+                problems.append(f"{ev.source_file}: summary scoring is switched off for this run. Give this "
+                                "source `comparisons: []` and `trend: null`.")
+        elif len(run_files) >= 2:
             if not ev.comparisons:
                 problems.append(
                     f"{ev.source_file}: has {len(run_files)} runs but no run comparisons."
