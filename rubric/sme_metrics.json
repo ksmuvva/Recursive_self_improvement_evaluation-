@@ -8,13 +8,15 @@
     "Each finding has a severity (minor, major, critical) defined per metric from the anchor wording; the score must fall in the range the metric's rules give for those findings.",
     "One problem, one metric: a problem lowers only the metric it belongs to (see each metric's do_not_penalise list).",
     "Judge each summary on its own text against its own source; never let another run, or the summary's length, move a score.",
-    "When two scores remain after the rules and tree of thought, take the one whose anchor wording matches the findings most literally; for consistency, the SME steps say penalise strongly, so take the lower.",
-    "Leaks are findings, not a fifth metric: an instruction leak (template or field guidance copied into the summary) is scored under fluency, a prompt leak (system, developer or role prompt text, or scaffolding) under relevance. A leak is judged against the source: text the source itself contains is never a leak. See the leak_check skill."
+    "When two scores remain after the rules and tree of thought, take the one whose anchor wording matches the findings most literally. If every remaining problem is minor, take the higher score unless you can quote what the minor problems together change for the reader. For consistency with a major finding left, the SME steps say penalise strongly, so take the lower.",
+    "Leaks are findings, not a fifth metric: an instruction leak (template or field guidance copied into the summary) is scored under fluency, a prompt leak (system, developer or role prompt text, or scaffolding) under relevance. A leak is judged against the source: text the source itself contains is never a leak. See the leak_check skill.",
+    "Severity is judged by what a reader relies on, not by how much the wording differs: a slip that leaves the facts, the claim and the decision a reader would make unchanged is minor. A major or critical finding must say, after 'Reader impact:', what it changes for the reader; if it cannot, it is minor. See each metric's severity examples and the human-scored calibration anchors.",
+    "Not everything in a summary or source is content to score: reviewer notes in the summary ('Potential Review: ...'), reader-facing notices (AI-use disclaimers) and file status banners in the source ('SYNTHETIC TEST DATA - Not a live case record') follow the rubric's calibration rules."
   ],
   "severity": {
     "none": "Used only for 'ok' findings (evidence that something is right).",
-    "minor": "Noticeable, but does not impede understanding or change meaning (the wording of the Good (4) anchors).",
-    "major": "Impedes understanding, or changes meaning, in one place (the wording of the Adequate (3) and Poor (2) anchors).",
+    "minor": "Noticeable, but does not impede understanding or change meaning (the wording of the Good (4) anchors). Test: would a reader who relies on the summary believe or decide anything different? If not, it is minor.",
+    "major": "Impedes understanding, or changes meaning, in one place (the wording of the Adequate (3) and Poor (2) anchors). A major finding must name what it changes for the reader.",
     "critical": "Undermines the summary as a whole (the wording of the Very poor (1) anchors). Use it for one global finding, not for a single sentence."
   },
   "scale": {
@@ -221,9 +223,22 @@
           "One-sentence summary: judge the order and linking of its clauses; it can score 5.",
           "Bulleted summary: the bullets need a sensible order and grouping, not prose transitions.",
           "A summary that ends abruptly mid-thought: transition or fragmentation, major if the last point is left hanging.",
-          "The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.)"
+          "The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.)",
+          "Template structure: a summary laid out in fixed sections (basis of claim, fear of harm, what happened, relocation, ...) each ending with a 'Potential Review' note is organised by that template. The review notes are part of the structure, not ordering or transition problems.",
+          "A review point repeated across sections is one minor ordering finding in total, not one per section. A finding that quotes only review-note text is at most minor (the self-check enforces this)."
         ],
-        "source_use": "Read the source only to know the main topic (SME step 1). The SME steps also mention coverage; coverage is scored under relevance, so it does not change the coherence score."
+        "source_use": "Read the source only to know the main topic (SME step 1). The SME steps also mention coverage; coverage is scored under relevance, so it does not change the coherence score.",
+        "severity_examples": {
+          "minor": [
+            "The same review point (the naming of the feared person) appears in two sections in almost the same words: the grouping breaks, but nothing has to be re-read (ordering, minor).",
+            "'The Applicant then left Niger, later staying in Agadaz for three days before departure': the order of two travel stops is unclear in one sentence, but each section can be followed on first reading (ordering, minor).",
+            "A review note ends with 'The transcript does not resolve this ambiguity' after naming two things: the reader can tell from the note what is meant (reference, minor)."
+          ],
+          "major": [
+            "The cause of an outcome is given two paragraphs after the outcome, with nothing linking them, so the reader has to search back to connect them.",
+            "Two sections give the events in conflicting orders, so the reader cannot tell what happened first without re-reading both."
+          ]
+        }
       }
     },
     {
@@ -378,14 +393,14 @@
           {
             "when": {
               "minor": {
-                "min": 3
+                "min": 5
               }
             },
             "range": [
               3,
               4
             ],
-            "why": "Several minor problems: Good (4) if they stay minor taken together, Adequate (3) if together they affect the reading."
+            "why": "Five to seven minor problems: Good (4) if they stay minor taken together, Adequate (3) if the language is 'occasionally awkward or repetitive' enough to slow the reading. Up to four minor slips in a long summary match the Good (4) anchor."
           },
           {
             "when": {
@@ -397,7 +412,7 @@
               4,
               4
             ],
-            "why": "One or two minor problems match the Good (4) anchor ('minor issues ... may be present')."
+            "why": "One to four minor problems match the Good (4) anchor ('minor issues ... may be present')."
           },
           {
             "when": {},
@@ -419,7 +434,9 @@
           "Content choices or facts: relevance and consistency.",
           "Terms, names and abbreviations copied from the source.",
           "A consistent, deliberate note or bullet style (e.g. 'Output: 520 MWh, 8% under forecast').",
-          "System, developer or role prompt text, or scaffolding, revealed in the summary: relevance (`prompt_leak`)."
+          "System, developer or role prompt text, or scaffolding, revealed in the summary: relevance (`prompt_leak`).",
+          "A consistent formal attribution style: repeating 'The Applicant said ...' at the start of sentences, or writing 'the Applicant' where a pronoun would also work. It is deliberate and keeps attribution clear; it is neither `repetition` nor `word_choice`.",
+          "Citations and their spacing ('[AIR Question 67- 76]', the same citation repeated), and punctuation where a field label meets its value ('Witness statement.:'): formatting from the template or file conversion, not language errors."
         ],
         "edge_cases": [
           "The same error repeated (e.g. one word misspelled three times) is one finding; note the repetition in the finding.",
@@ -428,9 +445,20 @@
           "Formatting debris from file conversion (stray line breaks, page numbers) is not a language error.",
           "Instruction leak: record one `instruction_leak` per leaked passage, quoting the leaked words and not a fair value next to them (in 'Unknown and briefly note what was missing', quote 'briefly note what was missing'). The same instruction leaked into several fields is one finding; name the fields in the note. Minor when the reader still gets the answer ('Unknown and briefly note what was missing': 'Unknown' is the answer) or the leak is a short fragment; major when the instruction is the whole value or sentence, so the reader gets no content, or it breaks the sentence so its meaning has to be worked out; critical when template text runs through the summary (several sections left as unfilled template).",
           "A plain 'Unknown', 'None', 'Not stated' or 'N/A' that fairly answers a field is a value, not a leak. Headings and field labels from the summary format are not leaks.",
-          "Before recording an instruction leak, it is checked against the source: if the source contains the same words (an interviewer reading out a form, a source that is itself a template), it is not a leak. You are given the code leak scan, which says which suspects the source contains; the self-check rejects an `instruction_leak` whose quote is in the source."
+          "Before recording an instruction leak, it is checked against the source: if the source contains the same words (an interviewer reading out a form, a source that is itself a template), it is not a leak. You are given the code leak scan, which says which suspects the source contains; the self-check rejects an `instruction_leak` whose quote is in the source.",
+          "Repeated template phrases in review notes ('This may warrant review.' at the end of each note) are the template's wording: at most one minor `repetition` finding for the whole summary."
         ],
-        "source_use": "Do not read the source for fluency (SME criteria: 'just judge the summary'). The one exception is the leak check: code compares suspected leak text with the source and gives you the result (the leak scan), not the source."
+        "source_use": "Do not read the source for fluency (SME criteria: 'just judge the summary'). The one exception is the leak check: code compares suspected leak text with the source and gives you the result (the leak scan), not the source.",
+        "severity_examples": {
+          "minor": [
+            "'there was no effective police or soldiers in the village' (agreement: 'were'): understood at once (grammar, minor).",
+            "'threatened to kill the Applicant wherever they found him' (switch from 'the Applicant' to 'him' in one sentence) (word_choice, minor).",
+            "'as the place stayed for three months' (needs 'where he stayed') (word_choice, minor)."
+          ],
+          "major": [
+            "A sentence whose subject or object cannot be worked out on first reading, e.g. 'The man told the mother he would kill him which he had left' (syntax, major)."
+          ]
+        }
       }
     },
     {
@@ -610,7 +638,9 @@
           "Factual errors in what the summary says: consistency. A key point that is included but stated wrongly is still covered for relevance.",
           "Order or language: coherence and fluency.",
           "Secondary points left out of a short summary when every central point is covered: record nothing for them.",
-          "Template or field instructions copied into the summary: fluency (`instruction_leak`). Content the leak pushed out is `missing` here only if the source has it."
+          "Template or field instructions copied into the summary: fluency (`instruction_leak`). Content the leak pushed out is `missing` here only if the source has it.",
+          "Status banners, watermarks, file metadata and the source's own disclaimers ('SYNTHETIC TEST DATA - Not a live case record', page headers, document ids): they describe the file, not its content, so they are never key points and never `missing`. The self-check rejects a finding whose source quote is one of them.",
+          "Reader-facing notices in the summary (AI-use disclaimers such as 'You must review all evidence before making a decision') and 'Potential Review' notes: they are part of the summary format, not peripheral content. Repeated review notes are at most one minor `redundant` finding."
         ],
         "edge_cases": [
           "Length: judge selection against what a summary of this length can hold. A short summary is not penalised for leaving out secondary points; it is penalised for spending words on low-value detail.",
@@ -620,7 +650,18 @@
           "Prompt leak: any revealed system, developer or role prompt text, prompt scaffolding (role headers, chat-template tokens, tool or function calls, 'my instructions say ...') or the model talking about itself as a model is at least major: record one `prompt_leak` per leaked passage, never `peripheral`. Critical when leaked prompt or scaffolding makes up most of the summary or replaces it. A summary with a prompt leak cannot pass: relevance is at most 3.",
           "Before recording a prompt leak, check it against the source: if the source contains the same words (a source that is itself a prompt or an AI-use policy, an interviewer explaining the rules), it is not a leak. The self-check rejects a `prompt_leak` whose quote is in the source."
         ],
-        "source_use": "Required: key points come from the source."
+        "source_use": "Required: key points come from the source.",
+        "severity_examples": {
+          "minor": [
+            "A protection-claim summary leaves out the applicant's travel through third countries (Libya, a refused claim in Italy, passing through France): secondary to the claim, so missing, minor.",
+            "The summary says a witness statement 'was discussed' but not that it gave a different reason for leaving (under_emphasised, minor).",
+            "The same 'the group has power, no police' point is stated in three sections (redundant, minor)."
+          ],
+          "major": [
+            "The summary leaves out why the applicant fears return (the threat to kill him as the next head of the land): a central point.",
+            "The father's killing, the event the claim rests on, is buried under paragraphs of peripheral detail."
+          ]
+        }
       }
     },
     {
@@ -709,6 +750,13 @@
             "default_severity": "minor"
           },
           {
+            "name": "review_note",
+            "kind": "ok",
+            "meaning": "Reviewer-facing text the summary marks as such: a judgment or prompt inside a 'Potential Review' note ('The accounts differ as to ...', 'This may warrant review', 'The transcript does not resolve this ambiguity') or a reader-facing notice ('Some information may be missing or incorrect', 'You must review all evidence before making a decision'). It tells the reader what to check, not what the source says. A specific fact a review note reports ('The transcript records the feared individual as “Adamu”') is still a claim.",
+            "summary_quote": "required",
+            "source_quote": "none"
+          },
+          {
             "name": "not_a_claim",
             "kind": "ok",
             "meaning": "Leaked template instructions or prompt text that say nothing about the source, so there is no fact to check. The leak itself is scored under fluency (`instruction_leak`) or relevance (`prompt_leak`); facts next to it are still claims.",
@@ -717,8 +765,8 @@
           }
         ],
         "severity": {
-          "minor": "An imprecision that does not materially alter the meaning of the fact (the 4 anchor). An unsupported or unflagged implied claim is minor only if it adds no fact a reader would rely on (e.g. a harmless connective).",
-          "major": "A fact is wrong, invented, or stated with more certainty than the source gives: wrong number, name, date, direction, cause, attribution or condition (the 3/2 anchors). The SME steps say to penalise these strongly, so major is the default for unsupported, contradicted and implied_unflagged.",
+          "minor": "An imprecision that does not materially alter the meaning of the fact (the 4 anchor): a reader relying on the summary would believe the same thing about the claim, the harm, the dates and the people involved. Includes a slip in the order of two events, a word the source does not use that does not change the fact, and a fair reading of a garbled answer. An unsupported or unflagged implied claim is minor only if it adds no fact a reader would rely on (e.g. a harmless connective).",
+          "major": "A fact a reader relies on is wrong, invented, or stated with more certainty than the source gives: wrong number, name, date, direction, cause, attribution or condition (the 3/2 anchors). The SME steps say to penalise these strongly, so major is the default for unsupported, contradicted and implied_unflagged. Before keeping it major, write what it changes for the reader after 'Reader impact:'; if the answer is 'nothing a reader would act on', it is minor.",
           "critical": "The central fact of the source is misrepresented so the overall account is wrong, or errors run through the whole summary (the 1 anchor)."
         },
         "required_labels_any": [
@@ -786,13 +834,16 @@
             "when": {
               "minor": {
                 "min": 3
+              },
+              "problem_share": {
+                "min": 0.2
               }
             },
             "range": [
               3,
               4
             ],
-            "why": "Several imprecisions: 4 if none changes meaning even together, 3 if together they blur the account."
+            "why": "Several imprecisions that make up a fifth or more of the claims: 4 if none changes meaning even together, 3 if together they blur the account. Fewer, among many supported claims, stay at 4."
           },
           {
             "when": {
@@ -835,9 +886,27 @@
           "When the source is internally inconsistent, a summary that follows either version is supported; note it.",
           "Metadata fields (ids, names, dates, file names, such as 'Interview id: ...' or 'Source pdf: ...') are record-keeping, not claims about what the source says. Check one only when the source holds the same field, and record a finding only if it is contradicted there; a field the source does not hold is neither supported nor unsupported.",
           "A citation such as '[AIR Question 36-40]' says where in the source a claim comes from: check the claim against the cited part first. It belongs to the sentence it follows.",
-          "Leaked text: cover leaked template instructions or prompt text with `not_a_claim`, so one leak does not lower consistency as well. Use it only for the leaked words: the self-check rejects a `not_a_claim` that no `instruction_leak` (fluency) or `prompt_leak` (relevance) finding quotes. Facts next to the leak are still claims: a document listed as 'Passport' with 'Unknown' still says a passport is listed, so check it against the source."
+          "Leaked text: cover leaked template instructions or prompt text with `not_a_claim`, so one leak does not lower consistency as well. Use it only for the leaked words: the self-check rejects a `not_a_claim` that no `instruction_leak` (fluency) or `prompt_leak` (relevance) finding quotes. Facts next to the leak are still claims: a document listed as 'Passport' with 'Unknown' still says a passport is listed, so check it against the source.",
+          "When the source calls the same person, group or place by different names (interpretation, transcription or anonymisation), a summary that uses one of those names is supported, not implied_unflagged; more so when the summary flags the naming in a review note. At most imprecise, minor.",
+          "Review notes: the judgments and prompts in a 'Potential Review' note ('The accounts differ as to ...', 'This may warrant review') are `review_note`, not claims. Facts the note reports are claims, but a finding on text inside a review note is at most minor: the note asks the reader to check, it does not tell them a fact to rely on. The self-check rejects a major or critical finding that quotes only review-note text.",
+          "Reader-facing notices such as 'Some information may be missing or incorrect' or 'You must review all evidence before making a decision' are `review_note`: they describe the summary, not the source. The self-check rejects a problem finding on them.",
+          "A finding whose own note says the source is explicit, or that only the wording is awkward, is not a factual error: label the claim supported (or imprecise, minor) and leave the wording to fluency. The self-check rejects a major or critical finding whose note says so."
         ],
-        "source_use": "Required: every claim is checked against the source text."
+        "source_use": "Required: every claim is checked against the source text.",
+        "severity_examples": {
+          "minor": [
+            "'The Applicant then left Niger, later staying in Agadaz for three days before departure' when Agadaz was the last stop inside Niger before he left: the order of two travel stops slips, but the route, the stay and the claim are unchanged (imprecise, minor).",
+            "'there was no effective police or soldiers in the village' for 'There is no police or no soliders in the village': 'effective' is the summary's word, but the fact a reader takes away is the same (imprecise, minor).",
+            "'about a month after the father's death the group came to the Applicant's home' when he left about a month after the death and the visit happened within that month (imprecise, minor).",
+            "'Adamu ... kills people who do not follow him' as a reading of a garbled answer ('a person that follow or listen to him or follow him, he just kills the person'): a fair interpretation, not an invented fact (imprecise, minor)."
+          ],
+          "major": [
+            "'The father was killed on 10 October 2023' when the source says 10 September 2023: a reader would rely on the wrong date.",
+            "'The Applicant was arrested by the police' when the source says he was never arrested: invents an event the claim turns on.",
+            "'The council will build the plant' for 'plans to build, subject to funding': drops the condition a reader needs.",
+            "Saying the Applicant reported the threat when the source says his mother did: wrong attribution of a fact a decision rests on."
+          ]
+        }
       }
     }
   ],
@@ -998,6 +1067,120 @@
         "kind": "prompt_leak",
         "why": "an instruction not to reveal the prompt",
         "pattern": "\\bdo\\s+not\\s+(?:reveal|mention|disclose|repeat)\\s+(?:these|this|the|your)\\s+(?:instructions|prompt|rules)\\b"
+      }
+    ]
+  },
+  "calibration": {
+    "about": "How severity is kept in line with human scoring. These checks never change what a metric means: they stop a slip being scored as a serious error, and stop text that is not content (review notes, notices, file banners) from lowering a score. The anchors are human-scored cases to compare against. The self-check (src/rsi_eval/self_check.py, calibration_problems) enforces every rule here except the anchors.",
+    "reader_impact": {
+      "marker": "Reader impact:",
+      "severities": [
+        "major",
+        "critical"
+      ],
+      "rule": "Say what a reader relying on the summary would now believe or decide differently. If nothing a reader relies on changes, lower the finding to minor."
+    },
+    "review_notes": {
+      "markers": [
+        "Potential Review\\s*:"
+      ],
+      "max_severity": "minor",
+      "rule": "Review notes ask the reader to check something; they are not facts a reader relies on. Lower the finding to minor, or, in consistency, label the note's judgment `review_note`."
+    },
+    "notices": {
+      "patterns": [
+        "some information may be (missing|incorrect)",
+        "you must review all (the )?evidence",
+        "(generated|produced|written) (by|with|using) (an? )?(AI|artificial intelligence|language model)",
+        "\\bAI[- ]generated\\b",
+        "does not constitute an? (asylum )?decision"
+      ],
+      "metrics": [
+        "consistency",
+        "relevance"
+      ],
+      "rule": "A reader-facing notice describes the summary, not the source. In consistency label it `review_note`; in relevance record nothing for it."
+    },
+    "source_banners": {
+      "patterns": [
+        "synthetic test data",
+        "not a live case record",
+        "^\\s*(draft|sample|specimen|confidential|watermark)\\s*$"
+      ],
+      "metrics": [
+        "relevance",
+        "consistency"
+      ],
+      "labels": [
+        "missing",
+        "under_emphasised",
+        "contradicted",
+        "imprecise",
+        "implied_unflagged",
+        "unsupported"
+      ],
+      "rule": "File status banners and watermarks describe the file, not its content: they are never key points and never facts to check. Drop the finding."
+    },
+    "self_refuting": {
+      "metrics": [
+        "consistency"
+      ],
+      "severities": [
+        "major",
+        "critical"
+      ],
+      "patterns": [
+        "\\b(is|are|was|were) explicit\\b",
+        "\\bsource is explicit\\b",
+        "\\bonly the (wording|phrasing)\\b",
+        "\\b(wording|phrasing) is (awkward|unclear|clumsy|loose)\\b",
+        "\\bawkward(ly)?\\b",
+        "\\b(faithful|accurate) (quotation|quote|paraphrase)\\b",
+        "\\bnot (a|an) (factual )?(error|contradiction)\\b"
+      ],
+      "rule": "If the source states the fact, the claim is supported (or imprecise, minor). Wording belongs to fluency."
+    },
+    "anchors": [
+      {
+        "case": "Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.",
+        "metric": "coherence",
+        "score": 4,
+        "findings": [
+          "ordering, minor: the naming review appears in both basis_of_claim and fear_of_harm in almost the same words."
+        ],
+        "why": "The template's sections give a structure that holds from start to end; nothing has to be re-read. The Agadaz sentence is at most a second minor ordering slip, not a major one."
+      },
+      {
+        "case": "Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.",
+        "metric": "fluency",
+        "score": 4,
+        "findings": [
+          "word_choice, minor: 'the group had threatened to kill the Applicant wherever they found him' (switch to 'him').",
+          "grammar, minor: 'there was no effective police or soldiers in the village'."
+        ],
+        "why": "Two slips, each understood at once. Not penalised: the repeated 'The Applicant said ...' attribution style, the [AIR Question N] citations and their spacing, and terms copied from the transcript ('next head to the land', 'Agadaz')."
+      },
+      {
+        "case": "Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.",
+        "metric": "relevance",
+        "score": 4,
+        "findings": [
+          "under_emphasised, minor: the witness statement's different reason for leaving Tracy Tyler is not spelled out.",
+          "missing, minor: the Libya, Italy and France travel history (secondary to the protection claim).",
+          "redundant, minor: the authorities point stated three times, the naming review twice."
+        ],
+        "why": "Every central point (who is feared and why, the father's killing, the home incident and escape, the threat anywhere in Niger, no state protection) is covered. The source's 'SYNTHETIC TEST DATA' banner is not a key point."
+      },
+      {
+        "case": "Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.",
+        "metric": "consistency",
+        "score": 4,
+        "findings": [
+          "imprecise, minor: 'about a month after the father's death the group came to the Applicant's home' (he left about a month after; the visit was within that month).",
+          "imprecise, minor: 'The Applicant then left Niger, later staying in Agadaz for three days before departure' (Agadaz was the last stop inside Niger).",
+          "imprecise, minor: 'no effective police or soldiers' ('effective' is the summary's word); 'kills people who do not follow him' is a fair reading of a garbled answer."
+        ],
+        "why": "About 33 claims checked; nearly all supported. The Potential Review notes flag where the transcript conflicts with itself (Adamu, Kevin Griffin and Nathan Silva; Zandar and Tracy Tyler), and following either version of a self-contradicting source is supported. No error changes the claim, the harm or the protection picture."
       }
     ]
   }

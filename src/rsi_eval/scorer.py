@@ -150,7 +150,7 @@ async def score_metric(
         score: CriterionScore = run.final_output
         score.criterion = metric.name
         problems, pairs = check_findings(f"'{metric.name}'", score.findings, metric, summary_text, source_text,
-                                         rubric.leak_checks)
+                                         rubric.leak_checks, rubric.calibration)
         if pairs is not None:
             (lo, hi), rule, _ = metric.scoring.allowed_range(pairs)
             result.allowed = describe_range(lo, hi)

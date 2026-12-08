@@ -71,6 +71,8 @@ class Scoring(BaseModel):
     edge_cases: list[str] = Field(default_factory=list)
     key_points: str = ""
     source_use: str = ""
+    # Concrete examples per severity, so a slip and a real error are told apart the same way every time.
+    severity_examples: dict[str, list[str]] = Field(default_factory=dict)
 
     def label(self, name: str) -> FindingLabel | None:
         return next((lb for lb in self.labels if lb.name == name), None)
@@ -157,6 +159,69 @@ class LeakChecks(BaseModel):
         return next((k for k in self.kinds if k.metric == metric and k.label == label), None)
 
 
+class ReaderImpact(BaseModel):
+    """A serious finding must say, in its note, what it changes for the reader."""
+
+    marker: str = "Reader impact:"
+    severities: list[str] = Field(default_factory=lambda: ["major", "critical"])
+    rule: str
+
+
+class ReviewNotes(BaseModel):
+    """Reviewer-facing notes inside the summary (e.g. 'Potential Review: ...').
+
+    A note runs from a marker to the end of its line. A problem finding that quotes
+    only text inside a note is capped at ``max_severity``.
+    """
+
+    markers: list[str]  # regular expressions, searched case-insensitively
+    max_severity: str = "minor"
+    rule: str
+
+
+class TextPatterns(BaseModel):
+    """Text that is not content to score, found by regular expressions (case-insensitive)."""
+
+    patterns: list[str]
+    metrics: list[str]
+    labels: list[str] = Field(default_factory=list)  # empty = every problem label of those metrics
+    rule: str
+
+
+class SelfRefuting(BaseModel):
+    """A serious finding whose own note says the text is fine is rejected."""
+
+    metrics: list[str]
+    severities: list[str] = Field(default_factory=lambda: ["major", "critical"])
+    patterns: list[str]
+    rule: str
+
+
+class CalibrationAnchor(BaseModel):
+    """A human-scored case: what people gave, and which findings and severities led there."""
+
+    case: str
+    metric: str
+    score: int
+    findings: list[str]
+    why: str
+
+
+class Calibration(BaseModel):
+    """Checks that keep severity in line with human scores. Never changes what a metric means."""
+
+    about: str = ""
+    reader_impact: ReaderImpact | None = None
+    review_notes: ReviewNotes | None = None
+    notices: TextPatterns | None = None  # reader-facing notices in the summary (AI-use disclaimers)
+    source_banners: TextPatterns | None = None  # file status lines in the source ('SYNTHETIC TEST DATA')
+    self_refuting: SelfRefuting | None = None
+    anchors: list[CalibrationAnchor] = Field(default_factory=list)
+
+    def anchors_for(self, metric: str) -> list[CalibrationAnchor]:
+        return [a for a in self.anchors if a.metric == metric]
+
+
 class VerdictRule(BaseModel):
     description: str
     pass_if_all_at_least: int
@@ -179,6 +244,7 @@ class Rubric(BaseModel):
     verdict_rule: VerdictRule
     metrics: list[Metric]
     leak_checks: LeakChecks | None = None
+    calibration: Calibration | None = None
 
     @property
     def metric_names(self) -> list[str]:

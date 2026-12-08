@@ -63,6 +63,17 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - **major:** A reader has to re-read or reconstruct the link to follow this part (the 3/2 anchors: 'transitions unclear', 'difficult to follow in places').
 - **critical:** There is no evident organising principle at all; the summary is disjointed throughout (the 1 anchor).
 
+Examples of **minor**:
+
+- The same review point (the naming of the feared person) appears in two sections in almost the same words: the grouping breaks, but nothing has to be re-read (ordering, minor).
+- 'The Applicant then left Niger, later staying in Agadaz for three days before departure': the order of two travel stops is unclear in one sentence, but each section can be followed on first reading (ordering, minor).
+- A review note ends with 'The transcript does not resolve this ambiguity' after naming two things: the reader can tell from the note what is meant (reference, minor).
+
+Examples of **major**:
+
+- The cause of an outcome is given two paragraphs after the outcome, with nothing linking them, so the reader has to search back to connect them.
+- Two sections give the events in conflicting orders, so the reader cannot tell what happened first without re-reading both.
+
 ### Scoring rules
 
 | Findings (first matching row) | Allowed score | Why |
@@ -96,6 +107,23 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - Bulleted summary: the bullets need a sensible order and grouping, not prose transitions.
 - A summary that ends abruptly mid-thought: transition or fragmentation, major if the last point is left hanging.
 - The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.)
+- Template structure: a summary laid out in fixed sections (basis of claim, fear of harm, what happened, relocation, ...) each ending with a 'Potential Review' note is organised by that template. The review notes are part of the structure, not ordering or transition problems.
+- A review point repeated across sections is one minor ordering finding in total, not one per section. A finding that quotes only review-note text is at most minor (the self-check enforces this).
+
+### Calibration (checked by the self-check)
+
+How severity is kept in line with human scoring. These checks never change what a metric means: they stop a slip being scored as a serious error, and stop text that is not content (review notes, notices, file banners) from lowering a score. The anchors are human-scored cases to compare against. The self-check (src/rsi_eval/self_check.py, calibration_problems) enforces every rule here except the anchors.
+
+- **Reader impact.** Every major or critical problem finding ends its note with `Reader impact:` and what it changes for the reader. Say what a reader relying on the summary would now believe or decide differently. If nothing a reader relies on changes, lower the finding to minor.
+- **Review notes.** A review note runs from its marker (`Potential Review\s*:`) to the end of its line. A problem finding that quotes only review-note text is at most minor. Review notes ask the reader to check something; they are not facts a reader relies on. Lower the finding to minor, or, in consistency, label the note's judgment `review_note`.
+
+#### Calibration anchors (human-scored)
+
+Compare your findings and severities with these before deciding. A summary like the one described, with findings like these, scores the same.
+
+- **Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.** Score **4**.
+  - ordering, minor: the naming review appears in both basis_of_claim and fear_of_harm in almost the same words.
+  - Why: The template's sections give a structure that holds from start to end; nothing has to be re-read. The Agadaz sentence is at most a second minor ordering slip, not a major one.
 
 ## How to score: chain of thought
 
@@ -108,7 +136,7 @@ quoting the text instead of describing it.
 4. **Order.** Walk the outline: flag each idea that breaks the principle as `ordering`.
 5. **Links.** For each move from one idea to the next, ask whether the connection is stated or obvious. Flag abrupt jumps as `transition` and unclear pronouns or references as `reference`.
 6. **Whole.** Does it read as one piece, with no part contradicting another? Flag isolated ideas as `fragmentation` and clashes as `internal_contradiction`.
-7. **Severity.** For each finding, apply the re-read test: noticed but followed at once is minor; must re-read or reconstruct the link is major.
+7. **Severity.** For each finding, apply the re-read test: noticed but followed at once is minor; must re-read or reconstruct the link is major. For each major, write what it changes for the reader after 'Reader impact:'; if you cannot, it is minor. Template sections and their review notes are the structure, not problems.
 8. **Range.** Count findings by severity and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
@@ -134,7 +162,7 @@ Summary: "Output was 8% under forecast. The pilot connected 120 households. Low-
 - Outline: output, connection, savings, cause of the output shortfall, expansion.
 - Principle: roughly setup, results, next steps, but the cause of the shortfall is separated from the shortfall by two unrelated sentences.
 - Findings:
-  - `ordering`, major: "Cloudy weather was to blame" sits two sentences after the shortfall it explains, so the reader must look back to see what it refers to.
+  - `ordering`, major: "Cloudy weather was to blame" sits two sentences after the shortfall it explains, so the reader must look back to see what it refers to. Reader impact: the reader cannot tell what caused the shortfall without re-reading.
   - `ordering`, minor: "Output was 8% under forecast" comes before the pilot is introduced.
   - `transition`, minor: "Expansion is planned." follows with no link.
 - Counts: 1 major, 2 minor. The rule "One major problem" allows 2 to 3.
