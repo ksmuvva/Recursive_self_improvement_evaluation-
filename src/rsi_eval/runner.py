@@ -281,6 +281,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
         "citation_consistency": [r.model_dump() for r in ctx.consistency_results.values()],
         "semantic_judgment": [r.model_dump() for r in ctx.semantic_results.values()],
         "semantic_judgment_skipped": ctx.semantic_skipped,
+        "source_faithfulness": [r.model_dump() for rs in ctx.faithfulness_results.values() for r in rs],
         "tools": {"chosen": list(ctx.chosen), "not_chosen": list(ctx.not_chosen)},
         "self_check": {
             "attempts": ctx.attempts,
@@ -300,6 +301,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
                     consistency=list(ctx.consistency_results.values()),
                     semantic=list(ctx.semantic_results.values()),
                     semantic_skipped=ctx.semantic_skipped,
+                    faithfulness=[r for rs in ctx.faithfulness_results.values() for r in rs],
                     chosen=ctx.chosen, not_chosen=ctx.not_chosen),
         encoding="utf-8")
 
