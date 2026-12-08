@@ -49,7 +49,12 @@ class ScoreRule(BaseModel):
     """If every count in ``when`` is within its bounds, the score must be in ``range``.
 
     Counts: ``minor``, ``major``, ``critical``, ``problems``, ``findings``,
-    ``problem_share`` (problems / findings) and ``label:<name>``.
+    ``problem_share`` (problems / findings), ``major_share``, ``label:<name>`` and
+    ``<severity>:<label>`` (e.g. ``major:contradicted``).
+
+    ``major_share`` is major and critical problems divided by the findings that are not minor
+    problems (fine claims plus serious errors). Minor problems are left out of the denominator so
+    that recording one more minor problem can never lower the share and so raise a score.
     """
 
     when: dict[str, Bound]
@@ -89,7 +94,11 @@ class Scoring(BaseModel):
                 c["problems"] += 1
                 if severity in SEVERITIES:
                     c[severity] += 1
+                    c[f"{severity}:{name}"] = c.get(f"{severity}:{name}", 0) + 1
         c["problem_share"] = c["problems"] / c["findings"] if c["findings"] else 0.0
+        serious = c["major"] + c["critical"]
+        not_minor = c["findings"] - c["minor"]
+        c["major_share"] = serious / not_minor if not_minor else 0.0
         return c
 
     def allowed_range(self, findings: list[tuple[str, str]]) -> tuple[tuple[int, int], ScoreRule | None, dict[str, float]]:

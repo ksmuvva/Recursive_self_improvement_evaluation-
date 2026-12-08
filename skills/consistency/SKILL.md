@@ -69,7 +69,7 @@ Every sentence of the summary must be covered by at least one claim finding: the
 ### Severity
 
 - **minor:** An imprecision that does not materially alter the meaning of the fact (the 4 anchor): a reader relying on the summary would believe the same thing about the claim, the harm, the dates and the people involved. Includes a slip in the order of two events, a word the source does not use that does not change the fact, and a fair reading of a garbled answer. An unsupported or unflagged implied claim is minor only if it adds no fact a reader would rely on (e.g. a harmless connective).
-- **major:** A fact a reader relies on is wrong, invented, or stated with more certainty than the source gives: wrong number, name, date, direction, cause, attribution or condition (the 3/2 anchors). The SME steps say to penalise these strongly, so major is the default for unsupported, contradicted and implied_unflagged. Before keeping it major, write what it changes for the reader after 'Reader impact:'; if the answer is 'nothing a reader would act on', it is minor.
+- **major:** A fact a reader relies on is wrong, invented, or stated with more certainty than the source gives: wrong number, name, date, direction, cause, attribution or condition (the 3/2 anchors). The SME steps say to penalise these strongly, so major is the default for unsupported, contradicted and implied_unflagged. Before keeping it major, write what it changes for the reader after 'Reader impact:'; if the answer is 'nothing a reader would act on', it is minor. Ask what the reader would get wrong about the claim, the harm, the dates or the people: a broader word that still describes what the source records, or one item of a list carried over to a second person whose own account is not what the decision rests on, changes none of these.
 - **critical:** The central fact of the source is misrepresented so the overall account is wrong, or errors run through the whole summary (the 1 anchor).
 
 Examples of **minor**:
@@ -78,6 +78,8 @@ Examples of **minor**:
 - 'there was no effective police or soldiers in the village' for 'There is no police or no soliders in the village': 'effective' is the summary's word, but the fact a reader takes away is the same (imprecise, minor).
 - 'about a month after the father's death the group came to the Applicant's home' when he left about a month after the death and the visit happened within that month (imprecise, minor).
 - 'Adamu ... kills people who do not follow him' as a reading of a garbled answer ('a person that follow or listen to him or follow him, he just kills the person'): a fair interpretation, not an invented fact (imprecise, minor).
+- 'They were taken to the police station, detained for 3 days, interviewed separately 3 times, threatened, and she was beaten' when the applicant and her mother were detained together but only the applicant said 'they threatened me': the plural carries one item of the list to the mother; what happened to the applicant, the place, the length and the harm are right (imprecise, minor).
+- 'She also described fear arising from religious activities' when she described being arrested and beaten at a home prayer meeting but answered 'No' to other reasons for claiming asylum: she did describe the religious events; the summary's framing goes a step past her words without saying she claims on that ground (imprecise, minor).
 
 Examples of **major**:
 
@@ -85,6 +87,7 @@ Examples of **major**:
 - 'The Applicant was arrested by the police' when the source says he was never arrested: invents an event the claim turns on.
 - 'The council will build the plant' for 'plans to build, subject to funding': drops the condition a reader needs.
 - Saying the Applicant reported the threat when the source says his mother did: wrong attribution of a fact a decision rests on.
+- 'She is claiming asylum on religious grounds as well' when she said her only reason was her political membership: tells the reader she advances a ground she denied.
 
 ### Scoring rules
 
@@ -92,8 +95,12 @@ Examples of **major**:
 | --- | --- | --- |
 | 1+ critical | 1 | A critical finding matches the Very poor (1) anchor. |
 | problem share at least 0.5 and 1+ major | 1 to 2 | Half or more of the claims are problems, including a major one: 'largely factually inconsistent' (1) or 'multiple factual errors' (2). |
-| 2+ major | 2 | Two or more major errors match 'multiple factual errors or misrepresentations' (2). |
-| 1+ major | 2 to 3 | One major error: 'some factual inconsistencies ... broadly accurate' (3), or 2 if it concerns a central fact (penalise strongly). |
+| 3+ major | 2 | Three or more major errors match 'multiple factual errors or misrepresentations that reduce confidence in its accuracy' (2). |
+| 2+ major and major share at least 0.1 | 2 | Two major errors that are a tenth or more of the claims checked: errors that frequent 'reduce confidence in its accuracy' (2). Major share = major and critical findings divided by all findings except minor problems. |
+| 2+ major and 1+ major `contradicted` | 2 to 3 | Two major errors, one of them a reversal (the source says otherwise): 2 if the reversal concerns the source's central fact (penalise strongly), else 3. |
+| 1+ major and major share at least 0.1 | 2 to 3 | One major error in a short summary (a tenth or more of its claims): 3, or 2 if it concerns the source's central fact. |
+| 1+ major and 1+ major `contradicted` | 2 to 3 | One reversal among many supported claims: 'some factual inconsistencies ... broadly accurate' (3), or 2 if it reverses the source's central fact. |
+| 1+ major | 3 | One or two major errors that are not reversals, among many supported claims (under a tenth): 'some factual inconsistencies or errors ... though the overall account remains broadly accurate' (3). Not 2: two slips in a long, otherwise accurate summary are not 'multiple factual errors that reduce confidence' in it. |
 | 3+ minor and problem share at least 0.2 | 3 to 4 | Several imprecisions that make up a fifth or more of the claims: 4 if none changes meaning even together, 3 if together they blur the account. Fewer, among many supported claims, stay at 4. |
 | 1+ minor | 4 | 'Minor inaccuracies or imprecisions ... do not materially alter the meaning' (4). |
 | otherwise | 5 | Every claim supported or correctly flagged as implied: 'All facts ... fully consistent' (5). |
@@ -102,7 +109,7 @@ Examples of **major**:
 
 - **4 or 5:** 5 needs every claim supported or flagged as implied. One imprecision is a minor finding, so 4.
 - **3 or 4:** Does any error change what a reader would believe about a fact? If yes, it is major and 4 is out.
-- **2 or 3:** One major error with the rest accurate is 3 (2 if it concerns the source's central fact). Two or more major errors are 2.
+- **2 or 3:** 2 needs 'multiple factual errors ... that reduce confidence': three or more major errors, two that are a tenth or more of the claims, or a reversal of the source's central fact. One or two major errors among many supported claims, with the overall account broadly accurate, are 3.
 - **1 or 2:** 1 when the account as a whole is wrong (central fact misrepresented, or most claims are problems).
 
 ### Do not penalise here
@@ -116,7 +123,7 @@ Examples of **major**:
 - A true fact from outside the source is still unsupported: consistency is judged against the source only.
 - Certainty matters: 'will' for 'plans to', 'caused' for 'may have contributed', or dropping a condition, is implied_unflagged (major).
 - Evaluative words the source does not use ('successful', 'disappointing') are unsupported claims; minor if mild, major if they change the judgment a reader takes away.
-- Attribution: saying A said something that B said is contradicted.
+- Attribution: saying A said something that B said is contradicted (major) when the fact moves to the person whose account a decision rests on, or the reader would believe the wrong person made a claim or suffered a harm the claim turns on. When the fact itself is reported correctly and only who voiced or shared it slips (the interviewer's question reported as the applicant's statement; 'they were threatened' for two detainees when only the applicant reported threats, in a sentence about both being detained together), it is imprecise, minor.
 - One sentence often holds several claims; split it and classify each.
 - When the source is internally inconsistent, a summary that follows either version is supported; note it.
 - Metadata fields (ids, names, dates, file names, such as 'Interview id: ...' or 'Source pdf: ...') are record-keeping, not claims about what the source says. Check one only when the source holds the same field, and record a finding only if it is contradicted there; a field the source does not hold is neither supported nor unsupported.
@@ -126,6 +133,8 @@ Examples of **major**:
 - Review notes: the judgments and prompts in a 'Potential Review' note ('The accounts differ as to ...', 'This may warrant review') are `review_note`, not claims. Facts the note reports are claims, but a finding on text inside a review note is at most minor: the note asks the reader to check, it does not tell them a fact to rely on. The self-check rejects a major or critical finding that quotes only review-note text.
 - Reader-facing notices such as 'Some information may be missing or incorrect' or 'You must review all evidence before making a decision' are `review_note`: they describe the summary, not the source. The self-check rejects a problem finding on them.
 - A finding whose own note says the source is explicit, or that only the wording is awkward, is not a factual error: label the claim supported (or imprecise, minor) and leave the wording to fluency. The self-check rejects a major or critical finding whose note says so.
+- Framing words: a summary that says the person 'described', 'raised' or 'referred to' something the source records them describing is supported, or at most imprecise, minor, even if the person did not put it forward as a separate ground. It is implied_unflagged, major, only when the summary states the person claims or fears something they denied (e.g. 'she claims asylum on religious grounds' when she said her only reason was political).
+- Count before you score: say how many claims you checked and how many are problems. A score of 2 needs the errors to be multiple and to undermine confidence in the summary as a whole, not one or two slips among dozens of supported claims.
 
 ### Calibration (checked by the self-check)
 
@@ -146,6 +155,11 @@ Compare your findings and severities with these before deciding. A summary like 
   - imprecise, minor: 'The Applicant then left Niger, later staying in Agadaz for three days before departure' (Agadaz was the last stop inside Niger).
   - imprecise, minor: 'no effective police or soldiers' ('effective' is the summary's word); 'kills people who do not follow him' is a fair reading of a garbled answer.
   - Why: About 33 claims checked; nearly all supported. The Potential Review notes flag where the transcript conflicts with itself (Adamu, Kevin Griffin and Nathan Silva; Zandar and Tracy Tyler), and following either version of a self-contradicting source is supported. No error changes the claim, the harm or the protection picture.
+- **LLM_API_Output Run1 of Source-1212-0099-0612-7804 (synthetic Vietnamese asylum interview; political claim, Brotherhood of Democracy; about 48 claims). Human reviewers scored 4/5/4/5 (coherence, fluency, relevance, consistency); the manual scoring with this rubric gave 4/4/4/4; the agent gave 4/4/3/2 before this calibration.** Score **4**.
+  - imprecise, minor: 'detained for 3 days, interviewed separately 3 times, threatened' extends 'threatened' to the mother; only the applicant reported threats.
+  - imprecise, minor: 'She also described fear arising from religious activities' though she answered 'No' to other reasons for asylum; she did describe the religious arrest.
+  - imprecise, minor: the interviewer's points about the membership card and joining date reported as hers.
+  - Why: About 48 claims checked; all but two or three supported. No error changes the claim (political membership), the harm (3 days' detention, beating, signed commitment) or who suffered it, so 4. Even if a reviewer kept one of them major, one error among 48 supported claims is 3 by the rules, never 2. Humans gave 5; the rubric's 5 needs no imprecision at all, so the recorded slips hold it at 4.
 
 ## How to score: chain of thought
 

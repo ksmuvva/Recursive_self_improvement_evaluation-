@@ -82,9 +82,12 @@ Copy each problem a reader should act on into the run's `issues` too (kind:
 def _bound(key: str, b: Bound) -> str:
     if key.startswith("label:"):
         what = f"`{key[6:]}`"
+    elif ":" in key:
+        severity, label = key.split(":", 1)
+        what = f"{severity} `{label}`"
     else:
         what = key.replace("_", " ")
-    if key == "problem_share":
+    if key in ("problem_share", "major_share"):
         parts = []
         if b.min is not None:
             parts.append(f"{what} at least {b.min:g}")

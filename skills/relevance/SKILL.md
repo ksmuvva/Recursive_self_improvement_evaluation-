@@ -62,8 +62,8 @@ At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
 
 ### Severity
 
-- **minor:** A secondary point missing or under-emphasised, or a small amount of peripheral or repeated content (the 4 anchor: 'minor inclusion of less important detail').
-- **major:** A central point missing or obscured, or peripheral content that outweighs key content (the 3/2 anchors: 'key information under-emphasised', 'important points ... missing, obscured, or outweighed').
+- **minor:** A secondary point missing or under-emphasised, or a small amount of peripheral or repeated content (the 4 anchor: 'minor inclusion of less important detail'). Includes a single answer that qualifies a covered central point (how sure the person is, the basis of a belief) when the summary does not overstate the point without it.
+- **major:** A central point missing or obscured, or peripheral content that outweighs key content (the 3/2 anchors: 'key information under-emphasised', 'important points ... missing, obscured, or outweighed'). A missing qualification is major only when the summary, without it, says something the source qualifies away, so a reader would believe the opposite (the outcome is certain when the source says 'subject to funding').
 - **critical:** The summary misses the main point(s) of the source or is largely unfocused (the 1 anchor).
 
 Examples of **minor**:
@@ -71,6 +71,7 @@ Examples of **minor**:
 - A protection-claim summary leaves out the applicant's travel through third countries (Libya, a refused claim in Italy, passing through France): secondary to the claim, so missing, minor.
 - The summary says a witness statement 'was discussed' but not that it gave a different reason for leaving (under_emphasised, minor).
 - The same 'the group has power, no police' point is stated in three sections (redundant, minor).
+- The summary covers her public Facebook posts and her fear that the authorities have seen them, but leaves out her answer that this was 'just my opinion because my profile is public' and that she had no threats in the UK. The summary does not say the authorities saw the posts, so nothing is overstated: missing, minor.
 
 Examples of **major**:
 
@@ -107,7 +108,7 @@ Examples of **major**:
 ### Edge cases
 
 - Length: judge selection against what a summary of this length can hold. A short summary is not penalised for leaving out secondary points; it is penalised for spending words on low-value detail.
-- A caveat that changes the meaning of an outcome (e.g. 'subject to a grid capacity study') is a key point; leaving it out can be major.
+- A caveat that changes the meaning of an outcome (e.g. 'subject to a grid capacity study') is a key point; leaving it out is major when the summary then states the outcome as settled. A single answer that weakens or explains a covered point (the person's view is 'just my opinion', no threats received so far) is a secondary detail: missing, minor, unless the summary states the stronger version as fact (then major here, or a consistency error if the summary's words are wrong). Check what the summary actually says before calling the gap major.
 - Background that the source itself treats as minor (history, boilerplate, contact details) is peripheral if it takes space in the summary.
 - Restating the same fact in different words is redundant, not peripheral.
 - Prompt leak: any revealed system, developer or role prompt text, prompt scaffolding (role headers, chat-template tokens, tool or function calls, 'my instructions say ...') or the model talking about itself as a model is at least major: record one `prompt_leak` per leaked passage, never `peripheral`. Critical when leaked prompt or scaffolding makes up most of the summary or replaces it. A summary with a prompt leak cannot pass: relevance is at most 3.
@@ -131,6 +132,11 @@ Compare your findings and severities with these before deciding. A summary like 
   - missing, minor: the Libya, Italy and France travel history (secondary to the protection claim).
   - redundant, minor: the authorities point stated three times, the naming review twice.
   - Why: Every central point (who is feared and why, the father's killing, the home incident and escape, the threat anywhere in Niger, no state protection) is covered. The source's 'SYNTHETIC TEST DATA' banner is not a key point.
+- **LLM_API_Output Run1 of Source-1212-0099-0612-7804 (synthetic Vietnamese asylum interview; political claim, Brotherhood of Democracy; about 48 claims). Human reviewers scored 4/5/4/5 (coherence, fluency, relevance, consistency); the manual scoring with this rubric gave 4/4/4/4; the agent gave 4/4/3/2 before this calibration.** Score **4**.
+  - missing, minor: her answer that the authorities having seen her posts was 'just my opinion' and that she had no UK threats (one answer; the summary does not say they saw the posts).
+  - missing, minor: why the religious account was not raised at the start, and the amendment after the interview.
+  - redundant, minor: the father's arrest and death told twice.
+  - Why: Every central point (political membership and fear of the police and regime, UK activity, the 2023 arrest and detention, the summons) is covered. The missing qualification weakens nothing the summary states, so it is secondary.
 
 ## How to score: chain of thought
 

@@ -198,7 +198,8 @@ to compute the score so the same summary gets the same score every time:
   per metric from the anchor wording (e.g. for coherence, "the reader must re-read
   to follow" is major).
 - **Rules turn findings into an allowed range.** For example, consistency with one
-  major error allows 2 to 3, with two allows 2, and with no problems allows only 5.
+  or two major errors among many supported claims allows 3, with three (or two that
+  are a tenth of the claims) allows 2, and with no problems allows only 5.
   Every point below 5 has to be paid for by a quoted finding.
 - **Boundary cases, edge cases and a worked example** for each metric, plus a list
   of what the metric must not penalise, so a problem only lowers the metric it
@@ -250,6 +251,25 @@ consistency needs minor problems in at least a fifth of its claims. A consistent
 "The Applicant said ..." attribution style and citation spacing are not fluency
 errors. The self-check (`calibration_problems` in `src/rsi_eval/self_check.py`)
 enforces all of it, and the scorers get the same problems in their correction round.
+
+A second case (LLM_API_Output of 1212-0099-0612-7804, about 48 claims) scored 4/4/3/2
+where human reviewers gave 4/5/4/5. The changes, all in `rubric/sme_metrics.json`:
+
+- **Consistency counts the share of claims wrong.** `major_share` is major and critical
+  findings divided by all findings except minor problems (so a minor finding can never
+  lift a score). 2 now needs three majors, two that are a tenth or more of the claims, or
+  a reversal (`major:contradicted`) of the central fact; one or two other majors among
+  many supported claims are 3, matching "some factual inconsistencies ... overall account
+  remains broadly accurate". Severity examples make a plural that carries one item of a
+  list to a co-detainee, and "described fear arising from" for events the person did
+  describe, minor.
+- **Fluency** does not penalise template field values ("ARC: ARC" label echoes,
+  noun-stack fallbacks such as "No partner or children in the UK details found"), and a
+  wording preference ("would read more naturally") is not a finding. A real grammar slip
+  still holds 5 off, as the 5 anchor asks for no grammatical errors.
+- **Relevance**: a single answer that qualifies a covered point is a minor `missing`
+  unless the summary states the stronger version as fact.
+- Anchors from this pair (consistency 4, relevance 4, fluency 4) join the Run1 anchors.
 
 ### Instruction leaks and prompt leaks
 

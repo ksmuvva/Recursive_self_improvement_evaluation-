@@ -86,7 +86,7 @@ Examples of **major**:
 
 ### Between two adjacent scores
 
-- **4 or 5:** 5 means no error at all: you read every sentence and found nothing to record. One typo is a minor finding, so 4.
+- **4 or 5:** 5 means no spelling or grammatical error in the summary's sentences and nothing that slows the reading: you read every sentence and found nothing to record. One real error (a typo, a missing article in a sentence) is a minor finding, so 4. Template field oddities and wording preferences are not errors (see do_not_penalise and edge cases).
 - **3 or 4:** 3 when the language is 'occasionally awkward or repetitive' with several errors, or one sentence whose meaning has to be worked out. 4 when every sentence is understood at once.
 - **2 or 3:** 2 when errors are frequent or sentence construction is often unclear. 3 when the summary is understandable with some errors.
 - **1 or 2:** 1 only when errors are pervasive and the summary is hard to understand as a whole; record that as one critical finding.
@@ -100,6 +100,7 @@ Examples of **major**:
 - System, developer or role prompt text, or scaffolding, revealed in the summary: relevance (`prompt_leak`).
 - A consistent formal attribution style: repeating 'The Applicant said ...' at the start of sentences, or writing 'the Applicant' where a pronoun would also work. It is deliberate and keeps attribution clear; it is neither `repetition` nor `word_choice`.
 - Citations and their spacing ('[AIR Question 67- 76]', the same citation repeated), and punctuation where a field label meets its value ('Witness statement.:'): formatting from the template or file conversion, not language errors.
+- Field values in a template's 'Label: value' entries (document and evidence lists, 'No ... found' fallbacks, status lines such as 'Outstanding evidence: ...'): a label repeated as its own value ('Application registration card (ARC): Application registration card (ARC)'), noun-stack word order ('No partner or children in the UK details found') and the field's fixed wording come from the template, not the summary's prose. Judge fluency on the sentences; record at most one minor finding for all such field oddities together, and none if each field is understood at once.
 
 ### Edge cases
 
@@ -111,6 +112,7 @@ Examples of **major**:
 - A plain 'Unknown', 'None', 'Not stated' or 'N/A' that fairly answers a field is a value, not a leak. Headings and field labels from the summary format are not leaks.
 - Before recording an instruction leak, it is checked against the source: if the source contains the same words (an interviewer reading out a form, a source that is itself a template), it is not a leak. You are given the code leak scan, which says which suspects the source contains; the self-check rejects an `instruction_leak` whose quote is in the source.
 - Repeated template phrases in review notes ('This may warrant review.' at the end of each note) are the template's wording: at most one minor `repetition` finding for the whole summary.
+- A finding names an error, not a better alternative. If a sentence is grammatical and understood at once and the note can only say another wording 'would read more naturally', record nothing: the 5 anchor asks for no spelling or grammatical errors and smooth reading, not for the best possible wording.
 
 ### Calibration (checked by the self-check)
 
@@ -127,6 +129,9 @@ Compare your findings and severities with these before deciding. A summary like 
   - word_choice, minor: 'the group had threatened to kill the Applicant wherever they found him' (switch to 'him').
   - grammar, minor: 'there was no effective police or soldiers in the village'.
   - Why: Two slips, each understood at once. Not penalised: the repeated 'The Applicant said ...' attribution style, the [AIR Question N] citations and their spacing, and terms copied from the transcript ('next head to the land', 'Agadaz').
+- **LLM_API_Output Run1 of Source-1212-0099-0612-7804 (synthetic Vietnamese asylum interview; political claim, Brotherhood of Democracy; about 48 claims). Human reviewers scored 4/5/4/5 (coherence, fluency, relevance, consistency); the manual scoring with this rubric gave 4/4/4/4; the agent gave 4/4/3/2 before this calibration.** Score **4**.
+  - grammar, minor: 'sent summons to her' (missing article).
+  - Why: The narrative reads smoothly. Not penalised: 'Application registration card (ARC): Application registration card (ARC)', 'No partner or children in the UK details found' and 'Outstanding evidence records ...' are template field values, and 'would read more naturally' notes are preferences. One real grammar slip holds it at 4; with none, 5 (as the humans gave).
 
 ## How to score: chain of thought
 
