@@ -260,6 +260,9 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
     lines += semantic_markdown(list(ctx.semantic_results.values()))
     if getattr(ctx, "semantic_skipped", None):
         lines += ["## Semantic judgment across runs", "", f"**Not run.** {ctx.semantic_skipped}", ""]
+    from .faithfulness import markdown_section
+
+    lines += markdown_section([r for rs in getattr(ctx, "faithfulness_results", {}).values() for r in rs])
 
     if report.unmatched_sources or report.unmatched_summaries:
         lines += ["## Unmatched files", ""]

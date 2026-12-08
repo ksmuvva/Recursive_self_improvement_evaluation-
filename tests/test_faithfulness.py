@@ -90,3 +90,20 @@ async def test_tool_writes_the_page_and_returns_json(tmp_path):
     first = out["summaries"][0]
     assert first["unfaithful"][0]["verdict"] == "not_found"
     assert SOURCE in ctx.faithfulness_results and len(judge.calls) == 1
+
+
+async def test_the_main_reports_include_the_faithfulness_section(sample_dirs):
+    from reports import good_report
+
+    from rsi_eval.render import render_markdown
+    from rsi_eval.render_html import render_html
+
+    rep = await check_summary(SOURCE, "s.json", "Run1", "She has three children at school.", SOURCE_TEXT,
+                              KeywordEmbedder(), ScriptedJudge({1: {"label": "contradicted", "evidence": [1],
+                                                                   "note": "two, not three"}}))
+    rep.page = "source_faithfulness_x_run1.html"
+    ctx = EvalContext(inventory=build_inventory(*sample_dirs), faithfulness_results={SOURCE: [rep]})
+    md = render_markdown(good_report(), ctx)
+    assert "## Source faithfulness" in md and "| **0.00** |" in md and "two, not three" in md
+    page = render_html(good_report(), faithfulness=[rep])
+    assert "<h2>Source faithfulness</h2>" in page and 'href="source_faithfulness_x_run1.html"' in page

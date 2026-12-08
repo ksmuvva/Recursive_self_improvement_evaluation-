@@ -231,3 +231,65 @@ def render_page(reports: list[FaithReport]) -> str:
     return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
             f"<title>Source faithfulness: {_e(reports[0].source_file)}</title>"
             f"<style>{PAGE_CSS}{SEMANTIC_CSS}</style></head><body><main>{''.join(parts)}</main></body></html>\n")
+
+
+# --- the section in the main evaluation report --------------------------------------------
+
+COLUMNS = ("supported", "partial", "contradicted", "not_found", "unjudged")
+
+
+def _score_text(r: FaithReport) -> str:
+    return "n/a" if r.score is None else f"{r.score:.2f}"
+
+
+def markdown_section(reports: list[FaithReport]) -> list[str]:
+    """Source faithfulness for the Markdown report: a score table, then every unfaithful sentence."""
+    if not reports:
+        return []
+    lines = ["## Source faithfulness", "",
+             ("Every summary sentence checked against its source: retrieval by embeddings, verdict by the chat "
+              f"model. Score: supported = 1, partly = {PARTLY_WEIGHT:g}, contradicted or not in source = 0."), "",
+             "| Source | Run | Score | " + " | ".join(WORDS[k] for k in COLUMNS) + " |",
+             "|---" * (3 + len(COLUMNS)) + "|"]
+    lines += [f"| {r.source_file} | {r.run} | **{_score_text(r)}** | "
+              + " | ".join(str(r.counts.get(k, 0)) for k in COLUMNS) + " |" for r in reports]
+    lines.append("")
+    for r in reports:
+        if r.unfaithful:
+            lines.append(f"**{r.source_file}, {r.run}: sentences the source does not support**")
+            lines += [f"- #{c.n} ({WORDS[c.label]}): {c.sentence}" + (f" — {c.note}" if c.note else "")
+                      for c in r.unfaithful]
+            lines.append("")
+        if r.errors:
+            lines += [f"**{r.source_file}, {r.run}: problems:** {' '.join(r.errors)}", ""]
+    pages = sorted({r.page for r in reports if r.page})
+    if pages:
+        lines += ["Every sentence with its evidence: " + ", ".join(f"output/{p}" for p in pages), ""]
+    return lines
+
+
+def html_section(reports: list[FaithReport]) -> str:
+    """Source faithfulness for the HTML report: the same table and lists, linking to the tool's pages."""
+    if not reports:
+        return ""
+    head = "".join(f'<th class="{LEVEL[k]}">{_e(WORDS[k])}</th>' for k in COLUMNS)
+    rows = "".join(
+        f'<tr><th class="row">{_e(r.source_file)}</th><td>{_e(r.run)}</td><td><b>{_score_text(r)}</b></td>'
+        + "".join(f"<td>{r.counts.get(k, 0)}</td>" for k in COLUMNS)
+        + (f'<td><a href="{_e(r.page)}">{_e(r.page)}</a></td>' if r.page else "<td></td>") + "</tr>"
+        for r in reports)
+    out = ["<h2>Source faithfulness</h2>",
+           ('<p class="muted">Every summary sentence checked against its source: retrieval by embeddings, '
+            f"verdict by the chat model. Score: supported = 1, partly = {PARTLY_WEIGHT:g}, contradicted or not in "
+            "source = 0.</p>"), f"<style>{SEMANTIC_CSS}</style>",
+           (f'<table class="sim"><thead><tr><th>Source</th><th>Run</th><th>Score</th>{head}<th>Page</th></tr>'
+            f"</thead><tbody>{rows}</tbody></table>")]
+    for r in reports:
+        if r.unfaithful or r.errors:
+            items = "".join(f"<li><b>#{c.n} {_e(WORDS[c.label])}:</b> {_e(c.sentence)}"
+                            + (f' <span class="muted">({_e(c.note)})</span>' if c.note else "") + "</li>"
+                            for c in r.unfaithful)
+            errors = f'<p class="poor">{_e(" ".join(r.errors))}</p>' if r.errors else ""
+            out.append(f'<div class="card"><h3>{_e(r.source_file)}, {_e(r.run)}: not supported by the source</h3>'
+                       f'<ul class="only">{items}</ul>{errors}</div>')
+    return "".join(out)

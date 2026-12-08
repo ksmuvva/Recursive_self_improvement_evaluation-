@@ -301,6 +301,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
                     consistency=list(ctx.consistency_results.values()),
                     semantic=list(ctx.semantic_results.values()),
                     semantic_skipped=ctx.semantic_skipped,
+                    faithfulness=[r for rs in ctx.faithfulness_results.values() for r in rs],
                     chosen=ctx.chosen, not_chosen=ctx.not_chosen),
         encoding="utf-8")
 
