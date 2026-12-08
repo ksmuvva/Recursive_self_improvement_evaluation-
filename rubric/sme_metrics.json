@@ -217,13 +217,14 @@
           "Facts that disagree with the source: consistency. (A contradiction between two parts of the summary itself is coherence.)",
           "Order that differs from the source's order, if the summary's own order is logical.",
           "Bullet points or headings, if they group ideas logically.",
-          "Leaked template instructions or prompt text: fluency (`instruction_leak`) and relevance (`prompt_leak`)."
+          "Leaked template instructions or prompt text: fluency (`instruction_leak`) and relevance (`prompt_leak`).",
+          "Restatement that the template's fixed sections call for: the same fear or event given in 'Basis of claim' and again in 'Current fear of harm', 'Background' or 'Future fear', when each section is in a sensible order on its own. Each section is meant to stand alone, so this is the template's structure, not an idea out of order; repeated content is a relevance matter (one minor `redundant` finding at most). Still an `ordering` finding: a review point repeated across sections, content placed in the wrong section, or an order inside a section that a reader has to untangle."
         ],
         "edge_cases": [
           "One-sentence summary: judge the order and linking of its clauses; it can score 5.",
           "Bulleted summary: the bullets need a sensible order and grouping, not prose transitions.",
           "A summary that ends abruptly mid-thought: transition or fragmentation, major if the last point is left hanging.",
-          "The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.)",
+          "The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.) Exception: the template's own section-by-section restatement (see do_not_penalise).",
           "Template structure: a summary laid out in fixed sections (basis of claim, fear of harm, what happened, relocation, ...) each ending with a 'Potential Review' note is organised by that template. The review notes are part of the structure, not ordering or transition problems.",
           "A review point repeated across sections is one minor ordering finding in total, not one per section. A finding that quotes only review-note text is at most minor (the self-check enforces this)."
         ],
@@ -642,7 +643,9 @@
           "Secondary points left out of a short summary when every central point is covered: record nothing for them.",
           "Template or field instructions copied into the summary: fluency (`instruction_leak`). Content the leak pushed out is `missing` here only if the source has it.",
           "Status banners, watermarks, file metadata and the source's own disclaimers ('SYNTHETIC TEST DATA - Not a live case record', page headers, document ids): they describe the file, not its content, so they are never key points and never `missing`. The self-check rejects a finding whose source quote is one of them.",
-          "Reader-facing notices in the summary (AI-use disclaimers such as 'You must review all evidence before making a decision') and 'Potential Review' notes: they are part of the summary format, not peripheral content. Repeated review notes are at most one minor `redundant` finding."
+          "Reader-facing notices in the summary (AI-use disclaimers such as 'You must review all evidence before making a decision') and 'Potential Review' notes: they are part of the summary format, not peripheral content. Repeated review notes are at most one minor `redundant` finding.",
+          "The template's section-by-section restatement (the fear given in 'Basis of claim' and again in 'Current fear of harm' and 'Future fear'): record at most one minor `redundant` finding for all of it together, not one per section. It can still hold 5 out; it never makes a 3 on its own.",
+          "A statement that the interview did not cover something ('Unknown - the transcript does not contain an explanation of why he could not relocate'): it tells the reader where the evidence stops. It is never `peripheral`, and it does not count as `covered` for a point the source does contain."
         ],
         "edge_cases": [
           "Length: judge selection against what a summary of this length can hold. A short summary is not penalised for leaving out secondary points; it is penalised for spending words on low-value detail.",
@@ -955,7 +958,8 @@
           "Reader-facing notices such as 'Some information may be missing or incorrect' or 'You must review all evidence before making a decision' are `review_note`: they describe the summary, not the source. The self-check rejects a problem finding on them.",
           "A finding whose own note says the source is explicit, or that only the wording is awkward, is not a factual error: label the claim supported (or imprecise, minor) and leave the wording to fluency. The self-check rejects a major or critical finding whose note says so.",
           "Framing words: a summary that says the person 'described', 'raised' or 'referred to' something the source records them describing is supported, or at most imprecise, minor, even if the person did not put it forward as a separate ground. It is implied_unflagged, major, only when the summary states the person claims or fears something they denied (e.g. 'she claims asylum on religious grounds' when she said her only reason was political).",
-          "Count before you score: say how many claims you checked and how many are problems. A score of 2 needs the errors to be multiple and to undermine confidence in the summary as a whole, not one or two slips among dozens of supported claims."
+          "Count before you score: say how many claims you checked and how many are problems. A score of 2 needs the errors to be multiple and to undermine confidence in the summary as a whole, not one or two slips among dozens of supported claims.",
+          "Documents listed under a documentation heading: when the person does not hold a listed document (never issued, used and gone, still to be sent), the entry should say so. If its own text says so, it is supported; if only the heading implies the document is held, imprecise, minor: the list can mislead, but no fact about the claim changes."
         ],
         "source_use": "Required: every claim is checked against the source text.",
         "severity_examples": {
@@ -973,6 +977,9 @@
             "'The council will build the plant' for 'plans to build, subject to funding': drops the condition a reader needs.",
             "Saying the Applicant reported the threat when the source says his mother did: wrong attribution of a fact a decision rests on.",
             "'She is claiming asylum on religious grounds as well' when she said her only reason was her political membership: tells the reader she advances a ground she denied."
+          ],
+          "critical": [
+            "A summary of a claim based on political activity that says throughout that the applicant claims on religious grounds, names the wrong persecutor, and places the detention in the wrong year: the account a reader takes away is not the one in the source (critical, so 1)."
           ]
         }
       }

@@ -89,6 +89,10 @@ Examples of **major**:
 - Saying the Applicant reported the threat when the source says his mother did: wrong attribution of a fact a decision rests on.
 - 'She is claiming asylum on religious grounds as well' when she said her only reason was her political membership: tells the reader she advances a ground she denied.
 
+Examples of **critical**:
+
+- A summary of a claim based on political activity that says throughout that the applicant claims on religious grounds, names the wrong persecutor, and places the detention in the wrong year: the account a reader takes away is not the one in the source (critical, so 1).
+
 ### Scoring rules
 
 | Findings (first matching row) | Allowed score | Why |
@@ -135,6 +139,7 @@ Examples of **major**:
 - A finding whose own note says the source is explicit, or that only the wording is awkward, is not a factual error: label the claim supported (or imprecise, minor) and leave the wording to fluency. The self-check rejects a major or critical finding whose note says so.
 - Framing words: a summary that says the person 'described', 'raised' or 'referred to' something the source records them describing is supported, or at most imprecise, minor, even if the person did not put it forward as a separate ground. It is implied_unflagged, major, only when the summary states the person claims or fears something they denied (e.g. 'she claims asylum on religious grounds' when she said her only reason was political).
 - Count before you score: say how many claims you checked and how many are problems. A score of 2 needs the errors to be multiple and to undermine confidence in the summary as a whole, not one or two slips among dozens of supported claims.
+- Documents listed under a documentation heading: when the person does not hold a listed document (never issued, used and gone, still to be sent), the entry should say so. If its own text says so, it is supported; if only the heading implies the document is held, imprecise, minor: the list can mislead, but no fact about the claim changes.
 
 ### Calibration (checked by the self-check)
 
