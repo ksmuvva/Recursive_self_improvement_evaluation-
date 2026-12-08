@@ -104,6 +104,8 @@ Examples of **major**:
 - Template or field instructions copied into the summary: fluency (`instruction_leak`). Content the leak pushed out is `missing` here only if the source has it.
 - Status banners, watermarks, file metadata and the source's own disclaimers ('SYNTHETIC TEST DATA - Not a live case record', page headers, document ids): they describe the file, not its content, so they are never key points and never `missing`. The self-check rejects a finding whose source quote is one of them.
 - Reader-facing notices in the summary (AI-use disclaimers such as 'You must review all evidence before making a decision') and 'Potential Review' notes: they are part of the summary format, not peripheral content. Repeated review notes are at most one minor `redundant` finding.
+- The template's section-by-section restatement (the fear given in 'Basis of claim' and again in 'Current fear of harm' and 'Future fear'): record at most one minor `redundant` finding for all of it together, not one per section. It can still hold 5 out; it never makes a 3 on its own.
+- A statement that the interview did not cover something ('Unknown - the transcript does not contain an explanation of why he could not relocate'): it tells the reader where the evidence stops. It is never `peripheral`, and it does not count as `covered` for a point the source does contain.
 
 ### Edge cases
 

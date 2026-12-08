@@ -100,13 +100,14 @@ Examples of **major**:
 - Order that differs from the source's order, if the summary's own order is logical.
 - Bullet points or headings, if they group ideas logically.
 - Leaked template instructions or prompt text: fluency (`instruction_leak`) and relevance (`prompt_leak`).
+- Restatement that the template's fixed sections call for: the same fear or event given in 'Basis of claim' and again in 'Current fear of harm', 'Background' or 'Future fear', when each section is in a sensible order on its own. Each section is meant to stand alone, so this is the template's structure, not an idea out of order; repeated content is a relevance matter (one minor `redundant` finding at most). Still an `ordering` finding: a review point repeated across sections, content placed in the wrong section, or an order inside a section that a reader has to untangle.
 
 ### Edge cases
 
 - One-sentence summary: judge the order and linking of its clauses; it can score 5.
 - Bulleted summary: the bullets need a sensible order and grouping, not prose transitions.
 - A summary that ends abruptly mid-thought: transition or fragmentation, major if the last point is left hanging.
-- The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.)
+- The same idea in two separated places breaks the grouping: ordering. (Repeating content is also a relevance matter; do not count it twice here.) Exception: the template's own section-by-section restatement (see do_not_penalise).
 - Template structure: a summary laid out in fixed sections (basis of claim, fear of harm, what happened, relocation, ...) each ending with a 'Potential Review' note is organised by that template. The review notes are part of the structure, not ordering or transition problems.
 - A review point repeated across sections is one minor ordering finding in total, not one per section. A finding that quotes only review-note text is at most minor (the self-check enforces this).
 
