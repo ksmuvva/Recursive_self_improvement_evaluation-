@@ -56,6 +56,7 @@ rejects a score outside the range its findings allow.
 | `unsupported` | problem | Not in the source at all (invented, or outside knowledge), stated as fact. | required | none | major |
 | `contradicted` | problem | The source says otherwise. | required | required | major |
 | `imprecise` | problem | Close to the source but loosened or slightly off, without changing what the fact means. | required | required | minor |
+| `review_note` | ok | Reviewer-facing text the summary marks as such: a judgment or prompt inside a 'Potential Review' note ('The accounts differ as to ...', 'This may warrant review', 'The transcript does not resolve this ambiguity') or a reader-facing notice ('Some information may be missing or incorrect', 'You must review all evidence before making a decision'). It tells the reader what to check, not what the source says. A specific fact a review note reports ('The transcript records the feared individual as “Adamu”') is still a claim. | required | none | none |
 | `not_a_claim` | ok | Leaked template instructions or prompt text that say nothing about the source, so there is no fact to check. The leak itself is scored under fluency (`instruction_leak`) or relevance (`prompt_leak`); facts next to it are still claims. | required | none | none |
 
 "required" means the self-check rejects the finding without that quote. Quotes are
@@ -67,9 +68,23 @@ Every sentence of the summary must be covered by at least one claim finding: the
 
 ### Severity
 
-- **minor:** An imprecision that does not materially alter the meaning of the fact (the 4 anchor). An unsupported or unflagged implied claim is minor only if it adds no fact a reader would rely on (e.g. a harmless connective).
-- **major:** A fact is wrong, invented, or stated with more certainty than the source gives: wrong number, name, date, direction, cause, attribution or condition (the 3/2 anchors). The SME steps say to penalise these strongly, so major is the default for unsupported, contradicted and implied_unflagged.
+- **minor:** An imprecision that does not materially alter the meaning of the fact (the 4 anchor): a reader relying on the summary would believe the same thing about the claim, the harm, the dates and the people involved. Includes a slip in the order of two events, a word the source does not use that does not change the fact, and a fair reading of a garbled answer. An unsupported or unflagged implied claim is minor only if it adds no fact a reader would rely on (e.g. a harmless connective).
+- **major:** A fact a reader relies on is wrong, invented, or stated with more certainty than the source gives: wrong number, name, date, direction, cause, attribution or condition (the 3/2 anchors). The SME steps say to penalise these strongly, so major is the default for unsupported, contradicted and implied_unflagged. Before keeping it major, write what it changes for the reader after 'Reader impact:'; if the answer is 'nothing a reader would act on', it is minor.
 - **critical:** The central fact of the source is misrepresented so the overall account is wrong, or errors run through the whole summary (the 1 anchor).
+
+Examples of **minor**:
+
+- 'The Applicant then left Niger, later staying in Agadaz for three days before departure' when Agadaz was the last stop inside Niger before he left: the order of two travel stops slips, but the route, the stay and the claim are unchanged (imprecise, minor).
+- 'there was no effective police or soldiers in the village' for 'There is no police or no soliders in the village': 'effective' is the summary's word, but the fact a reader takes away is the same (imprecise, minor).
+- 'about a month after the father's death the group came to the Applicant's home' when he left about a month after the death and the visit happened within that month (imprecise, minor).
+- 'Adamu ... kills people who do not follow him' as a reading of a garbled answer ('a person that follow or listen to him or follow him, he just kills the person'): a fair interpretation, not an invented fact (imprecise, minor).
+
+Examples of **major**:
+
+- 'The father was killed on 10 October 2023' when the source says 10 September 2023: a reader would rely on the wrong date.
+- 'The Applicant was arrested by the police' when the source says he was never arrested: invents an event the claim turns on.
+- 'The council will build the plant' for 'plans to build, subject to funding': drops the condition a reader needs.
+- Saying the Applicant reported the threat when the source says his mother did: wrong attribution of a fact a decision rests on.
 
 ### Scoring rules
 
@@ -79,7 +94,7 @@ Every sentence of the summary must be covered by at least one claim finding: the
 | problem share at least 0.5 and 1+ major | 1 to 2 | Half or more of the claims are problems, including a major one: 'largely factually inconsistent' (1) or 'multiple factual errors' (2). |
 | 2+ major | 2 | Two or more major errors match 'multiple factual errors or misrepresentations' (2). |
 | 1+ major | 2 to 3 | One major error: 'some factual inconsistencies ... broadly accurate' (3), or 2 if it concerns a central fact (penalise strongly). |
-| 3+ minor | 3 to 4 | Several imprecisions: 4 if none changes meaning even together, 3 if together they blur the account. |
+| 3+ minor and problem share at least 0.2 | 3 to 4 | Several imprecisions that make up a fifth or more of the claims: 4 if none changes meaning even together, 3 if together they blur the account. Fewer, among many supported claims, stay at 4. |
 | 1+ minor | 4 | 'Minor inaccuracies or imprecisions ... do not materially alter the meaning' (4). |
 | otherwise | 5 | Every claim supported or correctly flagged as implied: 'All facts ... fully consistent' (5). |
 
@@ -107,6 +122,30 @@ Every sentence of the summary must be covered by at least one claim finding: the
 - Metadata fields (ids, names, dates, file names, such as 'Interview id: ...' or 'Source pdf: ...') are record-keeping, not claims about what the source says. Check one only when the source holds the same field, and record a finding only if it is contradicted there; a field the source does not hold is neither supported nor unsupported.
 - A citation such as '[AIR Question 36-40]' says where in the source a claim comes from: check the claim against the cited part first. It belongs to the sentence it follows.
 - Leaked text: cover leaked template instructions or prompt text with `not_a_claim`, so one leak does not lower consistency as well. Use it only for the leaked words: the self-check rejects a `not_a_claim` that no `instruction_leak` (fluency) or `prompt_leak` (relevance) finding quotes. Facts next to the leak are still claims: a document listed as 'Passport' with 'Unknown' still says a passport is listed, so check it against the source.
+- When the source calls the same person, group or place by different names (interpretation, transcription or anonymisation), a summary that uses one of those names is supported, not implied_unflagged; more so when the summary flags the naming in a review note. At most imprecise, minor.
+- Review notes: the judgments and prompts in a 'Potential Review' note ('The accounts differ as to ...', 'This may warrant review') are `review_note`, not claims. Facts the note reports are claims, but a finding on text inside a review note is at most minor: the note asks the reader to check, it does not tell them a fact to rely on. The self-check rejects a major or critical finding that quotes only review-note text.
+- Reader-facing notices such as 'Some information may be missing or incorrect' or 'You must review all evidence before making a decision' are `review_note`: they describe the summary, not the source. The self-check rejects a problem finding on them.
+- A finding whose own note says the source is explicit, or that only the wording is awkward, is not a factual error: label the claim supported (or imprecise, minor) and leave the wording to fluency. The self-check rejects a major or critical finding whose note says so.
+
+### Calibration (checked by the self-check)
+
+How severity is kept in line with human scoring. These checks never change what a metric means: they stop a slip being scored as a serious error, and stop text that is not content (review notes, notices, file banners) from lowering a score. The anchors are human-scored cases to compare against. The self-check (src/rsi_eval/self_check.py, calibration_problems) enforces every rule here except the anchors.
+
+- **Reader impact.** Every major or critical problem finding ends its note with `Reader impact:` and what it changes for the reader. Say what a reader relying on the summary would now believe or decide differently. If nothing a reader relies on changes, lower the finding to minor.
+- **Review notes.** A review note runs from its marker (`Potential Review\s*:`) to the end of its line. A problem finding that quotes only review-note text is at most minor. Review notes ask the reader to check something; they are not facts a reader relies on. Lower the finding to minor, or, in consistency, label the note's judgment `review_note`.
+- **Notices.** A problem finding whose summary quote matches one of `some information may be (missing|incorrect)`, `you must review all (the )?evidence`, `(generated|produced|written) (by|with|using) (an? )?(AI|artificial intelligence|language model)`, `\bAI[- ]generated\b`, `does not constitute an? (asylum )?decision` is rejected. A reader-facing notice describes the summary, not the source. In consistency label it `review_note`; in relevance record nothing for it.
+- **Source banners.** A problem finding (`missing`, `under_emphasised`, `contradicted`, `imprecise`, `implied_unflagged`, `unsupported`) whose source quote matches one of `synthetic test data`, `not a live case record`, `^\s*(draft|sample|specimen|confidential|watermark)\s*$` is rejected. File status banners and watermarks describe the file, not its content: they are never key points and never facts to check. Drop the finding.
+- **Self-refuting findings.** A major or critical finding whose note matches one of `\b(is|are|was|were) explicit\b`, `\bsource is explicit\b`, `\bonly the (wording|phrasing)\b`, `\b(wording|phrasing) is (awkward|unclear|clumsy|loose)\b`, `\bawkward(ly)?\b`, `\b(faithful|accurate) (quotation|quote|paraphrase)\b`, `\bnot (a|an) (factual )?(error|contradiction)\b` is rejected. If the source states the fact, the claim is supported (or imprecise, minor). Wording belongs to fluency.
+
+#### Calibration anchors (human-scored)
+
+Compare your findings and severities with these before deciding. A summary like the one described, with findings like these, scores the same.
+
+- **Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.** Score **4**.
+  - imprecise, minor: 'about a month after the father's death the group came to the Applicant's home' (he left about a month after; the visit was within that month).
+  - imprecise, minor: 'The Applicant then left Niger, later staying in Agadaz for three days before departure' (Agadaz was the last stop inside Niger).
+  - imprecise, minor: 'no effective police or soldiers' ('effective' is the summary's word); 'kills people who do not follow him' is a fair reading of a garbled answer.
+  - Why: About 33 claims checked; nearly all supported. The Potential Review notes flag where the transcript conflicts with itself (Adamu, Kevin Griffin and Nathan Silva; Zandar and Tracy Tyler), and following either version of a self-contradicting source is supported. No error changes the claim, the harm or the protection picture.
 
 ## How to score: chain of thought
 
@@ -118,7 +157,7 @@ quoting the text instead of describing it.
 3. **Classify every claim** against the source, with the summary quote and the source passage: `supported`, `implied_flagged`, `implied_unflagged`, `unsupported`, `contradicted` or `imprecise`. Every sentence of the summary must be covered by at least one claim. Leaked template instructions or prompt text (see the leak scan) are `not_a_claim`; facts next to them are still claims.
 4. **Check the risky details twice:** numbers and units, names, dates, who said or did what, cause and effect, and certainty words (will, plans to, may, caused, contributed).
 5. **Penalise strongly** (SME steps 2 to 4): `unsupported`, `contradicted` and `implied_unflagged` are major unless the claim adds no fact a reader would rely on.
-6. **Severity.** Ask of each problem: does it change what a reader would believe about the fact? Yes is major; no is minor (`imprecise`). The central fact wrong, or errors throughout, is one critical finding.
+6. **Severity.** Ask of each problem: does it change what a reader would believe about the fact? Yes is major, and its note ends with 'Reader impact:' and what changes; no is minor (`imprecise`). If your own note says the source is explicit or only the wording is off, it is not a factual error. Judgments inside 'Potential Review' notes and reader-facing notices are `review_note`; facts a review note reports are at most minor problems. The central fact wrong, or errors throughout, is one critical finding.
 7. **Range.** Count findings by severity (and the share of claims that are problems) and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
@@ -145,8 +184,8 @@ Summary: "The array produced around 520 MWh and beat its forecast. The council w
 
 - Claims:
   - `supported`: "The array produced around 520 MWh" (source: "the array produced 520 MWh").
-  - `contradicted`, major: "beat its forecast" (source: "about 8 percent below the forecast of 565 MWh").
-  - `implied_unflagged`, major: "The council will expand to 300 households next year" (source: "plans to expand ... subject to a grid capacity study"). The plan and the condition became a certainty.
+  - `contradicted`, major: "beat its forecast" (source: "about 8 percent below the forecast of 565 MWh"). Reader impact: a reader would believe the pilot beat its target.
+  - `implied_unflagged`, major: "The council will expand to 300 households next year" (source: "plans to expand ... subject to a grid capacity study"). The plan and the condition became a certainty. Reader impact: a reader would treat the expansion as decided.
 - Counts: 3 claims, 2 problems, so a problem share of 0.67, with major problems. The rule "Half or more of the claims are problems" allows 1 to 2.
 - Tree of thought: 2 ('multiple factual errors or misrepresentations') against 1 ('largely factually inconsistent'). The output figure is right and the account is not wrong as a whole, so 2.
 - Score: **2**.

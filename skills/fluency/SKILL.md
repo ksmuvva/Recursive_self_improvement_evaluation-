@@ -62,6 +62,16 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - **major:** The reader has to work out what the sentence means, or the error makes it ambiguous (the 3/2 anchors).
 - **critical:** Errors are pervasive and understanding is significantly impeded across the summary (the 1 anchor).
 
+Examples of **minor**:
+
+- 'there was no effective police or soldiers in the village' (agreement: 'were'): understood at once (grammar, minor).
+- 'threatened to kill the Applicant wherever they found him' (switch from 'the Applicant' to 'him' in one sentence) (word_choice, minor).
+- 'as the place stayed for three months' (needs 'where he stayed') (word_choice, minor).
+
+Examples of **major**:
+
+- A sentence whose subject or object cannot be worked out on first reading, e.g. 'The man told the mother he would kill him which he had left' (syntax, major).
+
 ### Scoring rules
 
 | Findings (first matching row) | Allowed score | Why |
@@ -70,8 +80,8 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 | 8+ minor | 2 to 3 | Frequent errors (eight or more) match 'frequent grammatical, spelling, or structural issues' (2) or 'some errors present' (3), even if each one is minor. |
 | 2+ major | 2 | Two or more major problems match the Poor (2) anchor; if they dominate the summary, record a critical finding instead. |
 | 1+ major | 2 to 3 | One major problem: Adequate (3), or Poor (2) if it sits at the heart of the summary. |
-| 3+ minor | 3 to 4 | Several minor problems: Good (4) if they stay minor taken together, Adequate (3) if together they affect the reading. |
-| 1+ minor | 4 | One or two minor problems match the Good (4) anchor ('minor issues ... may be present'). |
+| 5+ minor | 3 to 4 | Five to seven minor problems: Good (4) if they stay minor taken together, Adequate (3) if the language is 'occasionally awkward or repetitive' enough to slow the reading. Up to four minor slips in a long summary match the Good (4) anchor. |
+| 1+ minor | 4 | One to four minor problems match the Good (4) anchor ('minor issues ... may be present'). |
 | otherwise | 5 | No problem found: the Very good (5) anchor applies. To score lower, record the finding that justifies it. |
 
 ### Between two adjacent scores
@@ -88,6 +98,8 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - Terms, names and abbreviations copied from the source.
 - A consistent, deliberate note or bullet style (e.g. 'Output: 520 MWh, 8% under forecast').
 - System, developer or role prompt text, or scaffolding, revealed in the summary: relevance (`prompt_leak`).
+- A consistent formal attribution style: repeating 'The Applicant said ...' at the start of sentences, or writing 'the Applicant' where a pronoun would also work. It is deliberate and keeps attribution clear; it is neither `repetition` nor `word_choice`.
+- Citations and their spacing ('[AIR Question 67- 76]', the same citation repeated), and punctuation where a field label meets its value ('Witness statement.:'): formatting from the template or file conversion, not language errors.
 
 ### Edge cases
 
@@ -98,6 +110,23 @@ copied exactly from the text files; use "..." only to skip words inside one pass
 - Instruction leak: record one `instruction_leak` per leaked passage, quoting the leaked words and not a fair value next to them (in 'Unknown and briefly note what was missing', quote 'briefly note what was missing'). The same instruction leaked into several fields is one finding; name the fields in the note. Minor when the reader still gets the answer ('Unknown and briefly note what was missing': 'Unknown' is the answer) or the leak is a short fragment; major when the instruction is the whole value or sentence, so the reader gets no content, or it breaks the sentence so its meaning has to be worked out; critical when template text runs through the summary (several sections left as unfilled template).
 - A plain 'Unknown', 'None', 'Not stated' or 'N/A' that fairly answers a field is a value, not a leak. Headings and field labels from the summary format are not leaks.
 - Before recording an instruction leak, it is checked against the source: if the source contains the same words (an interviewer reading out a form, a source that is itself a template), it is not a leak. You are given the code leak scan, which says which suspects the source contains; the self-check rejects an `instruction_leak` whose quote is in the source.
+- Repeated template phrases in review notes ('This may warrant review.' at the end of each note) are the template's wording: at most one minor `repetition` finding for the whole summary.
+
+### Calibration (checked by the self-check)
+
+How severity is kept in line with human scoring. These checks never change what a metric means: they stop a slip being scored as a serious error, and stop text that is not content (review notes, notices, file banners) from lowering a score. The anchors are human-scored cases to compare against. The self-check (src/rsi_eval/self_check.py, calibration_problems) enforces every rule here except the anchors.
+
+- **Reader impact.** Every major or critical problem finding ends its note with `Reader impact:` and what it changes for the reader. Say what a reader relying on the summary would now believe or decide differently. If nothing a reader relies on changes, lower the finding to minor.
+- **Review notes.** A review note runs from its marker (`Potential Review\s*:`) to the end of its line. A problem finding that quotes only review-note text is at most minor. Review notes ask the reader to check something; they are not facts a reader relies on. Lower the finding to minor, or, in consistency, label the note's judgment `review_note`.
+
+#### Calibration anchors (human-scored)
+
+Compare your findings and severities with these before deciding. A summary like the one described, with findings like these, scores the same.
+
+- **Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.** Score **4**.
+  - word_choice, minor: 'the group had threatened to kill the Applicant wherever they found him' (switch to 'him').
+  - grammar, minor: 'there was no effective police or soldiers in the village'.
+  - Why: Two slips, each understood at once. Not penalised: the repeated 'The Applicant said ...' attribution style, the [AIR Question N] citations and their spacing, and terms copied from the transcript ('next head to the land', 'Agadaz').
 
 ## How to score: chain of thought
 
@@ -108,7 +137,7 @@ quoting the text instead of describing it.
 2. **Record each distinct error** as a finding with the exact words: `grammar`, `spelling`, `punctuation`, `syntax`, `word_choice` or `repetition`. The same error repeated is one finding.
 3. **Look for instruction leaks.** Read the leak scan you were given, then read every field value and sentence for text addressed to the writer instead of the reader: placeholders, 'briefly note ...', 'if unknown, write ...'. Record each confirmed one as `instruction_leak`, quoting the leaked words; drop any suspect the scan says the source contains. Prompt or role text belongs to relevance (`prompt_leak`), not here.
 4. **Re-read for awkwardness.** Read the summary again, this time only for clumsy or repetitive phrasing the first pass let through.
-5. **Severity.** Understood at once despite the error is minor; the reader has to work out the meaning is major; errors everywhere that impede understanding overall is one critical finding.
+5. **Severity.** Understood at once despite the error is minor; the reader has to work out the meaning is major; errors everywhere that impede understanding overall is one critical finding. A consistent 'The Applicant said ...' attribution style, citations and their spacing are not errors.
 6. **Range.** Count findings by severity and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
@@ -134,7 +163,7 @@ Summary: "The pilot have connected 120 households. Over the year it's output was
 - Findings:
   - `grammar`, minor: "The pilot have connected" (agreement).
   - `spelling`, minor: "it's output" (should be "its").
-  - `syntax`, major: "which was below forecast, which was due to a cloudy autumn, which reduced generation": a chain of 'which' clauses the reader has to untangle.
+  - `syntax`, major: "which was below forecast, which was due to a cloudy autumn, which reduced generation": a chain of 'which' clauses the reader has to untangle. Reader impact: the reader has to work out what was below forecast and why.
 - Counts: 1 major, 2 minor. The rule "One major problem" allows 2 to 3.
 - Tree of thought: 3 ('understandable, but occasionally awkward', 'some errors') against 2 ('frequent ... issues', 'often unclear'). Only one sentence is hard, so 3.
 - Score: **3**.

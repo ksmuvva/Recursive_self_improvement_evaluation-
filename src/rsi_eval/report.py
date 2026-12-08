@@ -36,7 +36,8 @@ class Finding(BaseModel):
     )
     summary_quote: str | None = Field(description="Exact words from the summary, or null")
     source_quote: str | None = Field(description="Exact words from the source, or null")
-    note: str = Field(description="What the finding is, in one sentence")
+    note: str = Field(description="What the finding is, in one sentence. For a major or critical "
+                      "finding, end with 'Reader impact:' and what it changes for the reader.")
 
 
 class CriterionScore(BaseModel):

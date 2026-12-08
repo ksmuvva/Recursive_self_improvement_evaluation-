@@ -15,7 +15,10 @@ from rsi_eval.report import (
 METRICS = ("coherence", "fluency", "relevance", "consistency")
 
 
-def f(label, severity="none", summary=None, source=None, note="Checked.") -> Finding:
+def f(label, severity="none", summary=None, source=None, note=None) -> Finding:
+    if note is None:  # a major or critical finding must say what it changes for the reader
+        note = "Checked. Reader impact: a reader would believe something the source does not say." \
+            if severity in ("major", "critical") else "Checked."
     return Finding(label=label, severity=severity, summary_quote=summary, source_quote=source, note=note)
 
 

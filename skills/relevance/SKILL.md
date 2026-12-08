@@ -66,6 +66,17 @@ At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
 - **major:** A central point missing or obscured, or peripheral content that outweighs key content (the 3/2 anchors: 'key information under-emphasised', 'important points ... missing, obscured, or outweighed').
 - **critical:** The summary misses the main point(s) of the source or is largely unfocused (the 1 anchor).
 
+Examples of **minor**:
+
+- A protection-claim summary leaves out the applicant's travel through third countries (Libya, a refused claim in Italy, passing through France): secondary to the claim, so missing, minor.
+- The summary says a witness statement 'was discussed' but not that it gave a different reason for leaving (under_emphasised, minor).
+- The same 'the group has power, no police' point is stated in three sections (redundant, minor).
+
+Examples of **major**:
+
+- The summary leaves out why the applicant fears return (the threat to kill him as the next head of the land): a central point.
+- The father's killing, the event the claim rests on, is buried under paragraphs of peripheral detail.
+
 ### Scoring rules
 
 | Findings (first matching row) | Allowed score | Why |
@@ -90,6 +101,8 @@ At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
 - Order or language: coherence and fluency.
 - Secondary points left out of a short summary when every central point is covered: record nothing for them.
 - Template or field instructions copied into the summary: fluency (`instruction_leak`). Content the leak pushed out is `missing` here only if the source has it.
+- Status banners, watermarks, file metadata and the source's own disclaimers ('SYNTHETIC TEST DATA - Not a live case record', page headers, document ids): they describe the file, not its content, so they are never key points and never `missing`. The self-check rejects a finding whose source quote is one of them.
+- Reader-facing notices in the summary (AI-use disclaimers such as 'You must review all evidence before making a decision') and 'Potential Review' notes: they are part of the summary format, not peripheral content. Repeated review notes are at most one minor `redundant` finding.
 
 ### Edge cases
 
@@ -99,6 +112,25 @@ At least one finding must use one of: `covered`, `under_emphasised`, `missing`.
 - Restating the same fact in different words is redundant, not peripheral.
 - Prompt leak: any revealed system, developer or role prompt text, prompt scaffolding (role headers, chat-template tokens, tool or function calls, 'my instructions say ...') or the model talking about itself as a model is at least major: record one `prompt_leak` per leaked passage, never `peripheral`. Critical when leaked prompt or scaffolding makes up most of the summary or replaces it. A summary with a prompt leak cannot pass: relevance is at most 3.
 - Before recording a prompt leak, check it against the source: if the source contains the same words (a source that is itself a prompt or an AI-use policy, an interviewer explaining the rules), it is not a leak. The self-check rejects a `prompt_leak` whose quote is in the source.
+
+### Calibration (checked by the self-check)
+
+How severity is kept in line with human scoring. These checks never change what a metric means: they stop a slip being scored as a serious error, and stop text that is not content (review notes, notices, file banners) from lowering a score. The anchors are human-scored cases to compare against. The self-check (src/rsi_eval/self_check.py, calibration_problems) enforces every rule here except the anchors.
+
+- **Reader impact.** Every major or critical problem finding ends its note with `Reader impact:` and what it changes for the reader. Say what a reader relying on the summary would now believe or decide differently. If nothing a reader relies on changes, lower the finding to minor.
+- **Review notes.** A review note runs from its marker (`Potential Review\s*:`) to the end of its line. A problem finding that quotes only review-note text is at most minor. Review notes ask the reader to check something; they are not facts a reader relies on. Lower the finding to minor, or, in consistency, label the note's judgment `review_note`.
+- **Notices.** A problem finding whose summary quote matches one of `some information may be (missing|incorrect)`, `you must review all (the )?evidence`, `(generated|produced|written) (by|with|using) (an? )?(AI|artificial intelligence|language model)`, `\bAI[- ]generated\b`, `does not constitute an? (asylum )?decision` is rejected. A reader-facing notice describes the summary, not the source. In consistency label it `review_note`; in relevance record nothing for it.
+- **Source banners.** A problem finding (`missing`, `under_emphasised`, `contradicted`, `imprecise`, `implied_unflagged`, `unsupported`) whose source quote matches one of `synthetic test data`, `not a live case record`, `^\s*(draft|sample|specimen|confidential|watermark)\s*$` is rejected. File status banners and watermarks describe the file, not its content: they are never key points and never facts to check. Drop the finding.
+
+#### Calibration anchors (human-scored)
+
+Compare your findings and severities with these before deciding. A summary like the one described, with findings like these, scores the same.
+
+- **Run1 of Source-1212-0099-0496-5982 (synthetic asylum interview, 125 questions; template summary with a 'Potential Review' note per section). Scored by hand with this rubric; human reviewers also passed it.** Score **4**.
+  - under_emphasised, minor: the witness statement's different reason for leaving Tracy Tyler is not spelled out.
+  - missing, minor: the Libya, Italy and France travel history (secondary to the protection claim).
+  - redundant, minor: the authorities point stated three times, the naming review twice.
+  - Why: Every central point (who is feared and why, the father's killing, the home incident and escape, the threat anywhere in Niger, no state protection) is covered. The source's 'SYNTHETIC TEST DATA' banner is not a key point.
 
 ## How to score: chain of thought
 
@@ -110,7 +142,7 @@ quoting the text instead of describing it.
 3. **What else is in the summary?** For each part of the summary that matches no key point, decide whether it is useful context or `peripheral`. Flag the same content stated twice as `redundant`.
 4. **Look for prompt leaks.** Read the leak scan you were given, then read the summary for system, developer or role prompt text, rules, output-format instructions, scaffolding or the model talking about itself. Check each suspect against the source; record each confirmed one as `prompt_leak` (at least major), never as `peripheral`.
 5. **Length check.** Given the summary's length, was each missing point one it should have held? Drop secondary points a short summary could not hold; keep central ones.
-6. **Severity.** A central point missing or obscured, or peripheral content that outweighs key content, is major. Secondary gaps and small peripheral details are minor.
+6. **Severity.** A central point missing or obscured, or peripheral content that outweighs key content, is major. Secondary gaps and small peripheral details are minor. For each major, write what it changes for the reader after 'Reader impact:'. File status banners ('SYNTHETIC TEST DATA'), notices and review notes are never key points.
 7. **Range.** Count findings by severity and look up the allowed range in the rules below.
 
 ## Before deciding: tree of thought
@@ -138,7 +170,7 @@ Summary: "The Riverside pilot, launched in March after two years of council deba
 - Findings:
   - `covered`: "connected 120 households" (source: "connected 120 households to a shared 400 kW array").
   - `covered`: "Households saved 14% on average".
-  - `missing`, major: the output result ("produced 520 MWh, about 8 percent below the forecast"), a central outcome.
+  - `missing`, major: the output result ("produced 520 MWh, about 8 percent below the forecast"), a central outcome. Reader impact: a reader would not know the pilot under-delivered.
   - `under_emphasised`, minor: "Expansion to 300 households is planned" drops the grid-study condition.
   - `peripheral`, minor: "after two years of council debate". (This is also unsupported by the source; that is recorded under consistency, not here.)
 - Counts: 1 major, 2 minor. The rule "One major problem" allows 2 to 3.

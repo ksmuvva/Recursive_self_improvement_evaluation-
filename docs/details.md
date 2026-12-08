@@ -224,6 +224,33 @@ summary must be covered by a classified claim, and for relevance the key points
 must be listed. The verdict must match the rule. Use `--rubric` to point at
 a different rubric file.
 
+### Severity calibration
+
+On a real asylum-interview case the agent found mostly the same defects as human
+reviewers but called them more severe, so it failed summaries people passed
+(3/3/3/2 against 4/4/4/4). The rubric's `calibration` block keeps severity in line
+with human scoring without changing any metric:
+
+- **Severity examples.** Each metric's `scoring.severity_examples` gives concrete
+  minor and major cases (a slip in the order of two travel stops is minor).
+- **Reader impact.** A major or critical finding must end its note with
+  `Reader impact:` and what it changes for the reader; otherwise it is rejected.
+- **Self-refuting findings.** A major consistency finding whose own note says the
+  source is explicit, or that only the wording is awkward, is rejected.
+- **Not content to score.** Text in a `Potential Review:` note is at most a minor
+  finding (consistency labels its judgments `review_note`); reader-facing notices
+  (AI-use disclaimers) are never problems in consistency or relevance; source
+  banners such as `SYNTHETIC TEST DATA - Not a live case record` are never a
+  missing key point.
+- **Anchors.** Human-scored findings for each metric (Run1 of that case, all 4s)
+  appear in every skill as a reference.
+
+Thresholds also moved: fluency needs five minor slips before 3 is possible, and
+consistency needs minor problems in at least a fifth of its claims. A consistent
+"The Applicant said ..." attribution style and citation spacing are not fluency
+errors. The self-check (`calibration_problems` in `src/rsi_eval/self_check.py`)
+enforces all of it, and the scorers get the same problems in their correction round.
+
 ### Instruction leaks and prompt leaks
 
 A summary can contain text that was never meant for its reader. The rubric

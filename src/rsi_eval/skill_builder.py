@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .rubric import Bound, LeakChecks, Metric, Rubric, Scoring
+from .rubric import Bound, Calibration, LeakChecks, Metric, Rubric, Scoring
 
 GUIDANCE = Path("rubric/skill_guidance.json")
 
@@ -116,6 +116,46 @@ def _bands(rubric: Rubric) -> str:
     return "Bands: " + ", ".join(parts) + "."
 
 
+def calibration_section(metric: str, cal: Calibration) -> list[str]:
+    """The calibration rules that apply to one metric, and its human-scored anchors."""
+    out = ["### Calibration (checked by the self-check)", ""]
+    if cal.about:
+        out += [cal.about, ""]
+    if cal.reader_impact is not None:
+        ri = cal.reader_impact
+        out.append(f"- **Reader impact.** Every {' or '.join(ri.severities)} problem finding ends its note with "
+                   f"`{ri.marker}` and what it changes for the reader. {ri.rule}")
+    if cal.review_notes is not None:
+        rn = cal.review_notes
+        out.append(f"- **Review notes.** A review note runs from its marker ({', '.join(f'`{m}`' for m in rn.markers)})"
+                   f" to the end of its line. A problem finding that quotes only review-note text is at most "
+                   f"{rn.max_severity}. {rn.rule}")
+    for title, block, where in (("Notices", cal.notices, "summary quote"),
+                                ("Source banners", cal.source_banners, "source quote")):
+        if block is not None and metric in block.metrics:
+            pats = ", ".join(f"`{p}`" for p in block.patterns)
+            labels = f" ({', '.join(f'`{x}`' for x in block.labels)})" if block.labels else ""
+            out.append(f"- **{title}.** A problem finding{labels} whose {where} matches one of {pats} is "
+                       f"rejected. {block.rule}")
+    if cal.self_refuting is not None and metric in cal.self_refuting.metrics:
+        sr = cal.self_refuting
+        pats = ", ".join(f"`{p}`" for p in sr.patterns)
+        out.append(f"- **Self-refuting findings.** A {' or '.join(sr.severities)} finding whose note matches one of "
+                   f"{pats} is rejected. {sr.rule}")
+    out.append("")
+    anchors = cal.anchors_for(metric)
+    if anchors:
+        out += ["#### Calibration anchors (human-scored)", "",
+                ("Compare your findings and severities with these before deciding. A summary like the one "
+                 "described, with findings like these, scores the same."), ""]
+        for a in anchors:
+            out.append(f"- **{a.case}** Score **{a.score}**.")
+            out += [f"  - {x}" for x in a.findings]
+            out.append(f"  - Why: {a.why}")
+        out.append("")
+    return out
+
+
 def metric_skill(metric: Metric, rubric: Rubric, guide: dict) -> str:
     """The full SKILL.md text for one metric."""
     s = metric.scoring
@@ -150,6 +190,8 @@ def metric_skill(metric: Metric, rubric: Rubric, guide: dict) -> str:
                      "the self-check rejects a sentence no finding quotes."), ""]
         out += ["### Severity", ""]
         out += [f"- **{k}:** {v}" for k, v in s.severity.items()]
+        for sev, examples in s.severity_examples.items():
+            out += ["", f"Examples of **{sev}**:", ""] + [f"- {x}" for x in examples]
         out += ["", "### Scoring rules", ""] + _rules_table(s) + [""]
         if s.boundaries:
             out += ["### Between two adjacent scores", ""]
@@ -159,6 +201,8 @@ def metric_skill(metric: Metric, rubric: Rubric, guide: dict) -> str:
             out += ["### Do not penalise here", ""] + [f"- {x}" for x in s.do_not_penalise] + [""]
         if s.edge_cases:
             out += ["### Edge cases", ""] + [f"- {x}" for x in s.edge_cases] + [""]
+        if rubric.calibration is not None:
+            out += calibration_section(metric.name, rubric.calibration)
     steps = [step.replace("{key_points}", s.key_points if s else "") for step in guide["chain_of_thought"]]
     out += [COT_INTRO, ""] + [f"{i}. {step}" for i, step in enumerate(steps, 1)] + [""]
     out += [TREE, "", guide["typical_branches"], "", "## Worked example", ""]

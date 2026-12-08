@@ -28,7 +28,7 @@ from .cases import is_metadata_field, split_sentences
 from .citations import has_citations
 from .inventory import Inventory
 from .report import CriterionScore, EvaluationReport, unreliable_runs  # noqa: F401
-from .rubric import SEVERITIES, LeakChecks, Metric, Rubric
+from .rubric import SEVERITIES, Calibration, LeakChecks, Metric, Rubric
 
 SUBMIT_TOOL_NAME = "submit_evaluation"
 
@@ -149,7 +149,8 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
                 problems.extend(_reasoning_problems(where, s))
                 metric = ctx.rubric.metric(s.criterion) if ctx.rubric is not None else None
                 leaks = ctx.rubric.leak_checks if ctx.rubric is not None else None
-                problems.extend(_finding_problems(where, s, metric, summary_text, source_text, leaks))
+                cal = ctx.rubric.calibration if ctx.rubric is not None else None
+                problems.extend(_finding_problems(where, s, metric, summary_text, source_text, leaks, cal))
             if ctx.rubric is not None:
                 problems.extend(_rubric_problems(where, run.scores, run.verdict, ctx.rubric))
                 problems.extend(_no_claim_problems(where, run.scores, ctx.rubric.leak_checks))
@@ -266,9 +267,13 @@ def _sentences(text: str) -> list[str]:
 
 def check_findings(
     label: str, findings: list, metric: Metric | None, summary_text: str, source_text: str | None,
-    leaks: LeakChecks | None = None,
+    leaks: LeakChecks | None = None, calibration: Calibration | None = None,
 ) -> tuple[list[str], list[tuple[str, str]] | None]:
     """Check findings against the texts and the metric's labels.
+
+    With a ``calibration`` block, serious findings must also say what they change
+    for the reader, and findings on review notes, notices or source banners are
+    held to the rubric's limits (see ``calibration_problems``).
 
     Returns the problems, and the (label, severity) pairs the scoring rules count
     (None when the metric has no scoring rules).
@@ -302,6 +307,9 @@ def check_findings(
                 problems.append(f"{label} finding {i} ('{lb.name}') needs a {field}.")
         pairs.append((lb.name, f.severity))
         problems.extend(_leak_finding_problems(f"{label} finding {i}", f, lb.name, metric, source_text, leaks))
+        if calibration is not None and lb.kind == "problem":
+            problems.extend(calibration_problems(f"{label} finding {i}", f, lb.name, metric.name,
+                                                 summary_text, calibration))
 
     if scoring.required_labels_any and not any(n in scoring.required_labels_any for n, _ in pairs):
         problems.append(f"{label} has no findings of the kind this metric is built on "
@@ -315,6 +323,56 @@ def check_findings(
                 problems.append(f"{label}: no finding covers the sentence \"{sentence[:120]}\". "
                                 f"Classify every claim in the summary.")
     return problems, pairs
+
+
+def _matches(patterns: list[str], text: str | None) -> bool:
+    return bool(text) and any(re.search(p, text, re.IGNORECASE) for p in patterns)
+
+
+def review_notes(text: str, markers: list[str]) -> list[str]:
+    """The reviewer-facing notes in a summary: each runs from a marker to the end of its line."""
+    notes = []
+    for line in text.splitlines():
+        for marker in markers:
+            m = re.search(marker, line, re.IGNORECASE)
+            if m:
+                notes.append(line[m.start():])
+                break
+    return notes
+
+
+def _inside_review_note(quote: str | None, notes: list[str]) -> bool:
+    q = _normalise(quote or "").strip(" .\"'")
+    return bool(q) and any(_quote_found(q, note) for note in notes)
+
+
+def calibration_problems(
+    where: str, f, label: str, metric: str, summary_text: str, cal: Calibration
+) -> list[str]:
+    """The rubric's calibration limits for one problem finding (see the rubric's ``calibration``)."""
+    problems = []
+    rank = SEVERITIES.index(f.severity) if f.severity in SEVERITIES else -1
+    note = f.note or ""
+    ri = cal.reader_impact
+    if ri is not None and f.severity in ri.severities and ri.marker.lower() not in note.lower():
+        problems.append(f"{where} ('{label}') is {f.severity}, so its note must say what it changes for the "
+                        f"reader, after '{ri.marker}'. {ri.rule}")
+    sr = cal.self_refuting
+    if sr is not None and metric in sr.metrics and f.severity in sr.severities and _matches(sr.patterns, note):
+        problems.append(f"{where} ('{label}') is {f.severity}, but its own note says the text is right or only "
+                        f"worded awkwardly: \"{note[:120]}\". {sr.rule}")
+    rn = cal.review_notes
+    if (rn is not None and rn.max_severity in SEVERITIES and rank > SEVERITIES.index(rn.max_severity)
+            and _inside_review_note(f.summary_quote, review_notes(summary_text, rn.markers))):
+        problems.append(f"{where} ('{label}') quotes a review note and is {f.severity}; "
+                            f"a review note finding is at most {rn.max_severity}. {rn.rule}")
+    for block, quote in ((cal.notices, f.summary_quote), (cal.source_banners, f.source_quote)):
+        if block is None or metric not in block.metrics or (block.labels and label not in block.labels):
+            continue
+        if _matches(block.patterns, quote):
+            problems.append(f"{where} ('{label}') is about text that is not content to score: "
+                            f"\"{(quote or '')[:120]}\". {block.rule}")
+    return problems
 
 
 def _leak_finding_problems(
@@ -366,11 +424,11 @@ def describe_range(lo: int, hi: int) -> str:
 
 def _finding_problems(
     where: str, s: CriterionScore, metric: Metric | None, summary_text: str, source_text: str | None,
-    leaks: LeakChecks | None = None,
+    leaks: LeakChecks | None = None, calibration: Calibration | None = None,
 ) -> list[str]:
     """Check the evidence behind one score, and that the score is one the evidence allows."""
     label = f"{where}: '{s.criterion}'"
-    problems, pairs = check_findings(label, s.findings, metric, summary_text, source_text, leaks)
+    problems, pairs = check_findings(label, s.findings, metric, summary_text, source_text, leaks, calibration)
     if pairs is None:
         return problems
     (lo, hi), rule, counts = metric.scoring.allowed_range(pairs)
