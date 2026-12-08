@@ -66,6 +66,9 @@ class EvalContext:
     semantic_required: bool = False  # the semantic_judgment tool is loaded
     semantic_results: dict[str, Any] = field(default_factory=dict)
     semantic_skipped: str | None = None  # why semantic judgment did not run (no embedding model set)
+    # Source faithfulness (tool five): the NLI judge and the reports per source (one per summary)
+    faithfulness_judge: Any = None
+    faithfulness_results: dict[str, list[Any]] = field(default_factory=dict)
     # The user's choice of tools for this run (tool_choice.py): the ones chosen, the ones left out,
     # and whether the summaries are scored at all (False = summary scoring was left out).
     chosen: tuple[str, ...] = ()

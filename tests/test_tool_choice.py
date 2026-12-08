@@ -24,8 +24,9 @@ from rsi_eval.tool_choice import ask, choosable, choose, from_text, parse_number
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 ALL_NINE = ["citation_consistency", "citation_precision", "find_evaluation_cases", "score_summary",
-            "open_evaluation_case", "allowed_score_range", "write_html_report", "note", "semantic_judgment"]
-THE_FOUR = ["score_summary", "citation_precision", "citation_consistency", "semantic_judgment"]
+            "open_evaluation_case", "allowed_score_range", "write_html_report", "note", "semantic_judgment",
+            "source_faithfulness"]
+THE_FOUR = ["score_summary", "citation_precision", "citation_consistency", "semantic_judgment", "source_faithfulness"]
 
 
 # --- which tools can be chosen, and what each one needs --------------------------------------
@@ -48,16 +49,16 @@ def test_all_tools_means_nothing_is_taken_away():
 def test_a_chosen_tool_brings_the_tools_it_needs_and_nothing_else():
     choice = choose(ALL_NINE, ["semantic_judgment"])
     assert choice.chosen == ("semantic_judgment",)
-    assert choice.not_chosen == ("score_summary", "citation_precision", "citation_consistency")
+    assert choice.not_chosen == ("score_summary", "citation_precision", "citation_consistency", "source_faithfulness")
     # Scoring is off, so the three helpers only scoring needs go with it. Finding the files and
     # note-taking stay: every tool needs them.
     assert choice.skip == {"score_summary", "open_evaluation_case", "allowed_score_range", "write_html_report",
-                           "citation_precision", "citation_consistency"}
+                           "citation_precision", "citation_consistency", "source_faithfulness"}
     assert not choice.scoring
 
     choice = choose(ALL_NINE, ["citation_precision", "score_summary"])
     assert choice.chosen == ("score_summary", "citation_precision")  # in the list's order, whatever was typed
-    assert choice.skip == {"citation_consistency", "semantic_judgment"}  # scoring's helpers stay
+    assert choice.skip == {"citation_consistency", "semantic_judgment", "source_faithfulness"}  # helpers stay
     assert choice.scoring
 
 
@@ -112,7 +113,7 @@ def test_one_shows_the_numbered_list_and_reads_the_numbers():
 def test_a_wrong_answer_is_asked_again():
     chosen, said = _ask("yes", "1", "7", "", "3")
     assert chosen == ["citation_consistency"]
-    assert "Type 0 or 1." in said and said.count("Type one or more numbers from 1 to 4") == 2
+    assert "Type 0 or 1." in said and said.count("Type one or more numbers from 1 to 5") == 2
 
 
 def test_no_one_at_the_keyboard_means_all_tools():
@@ -124,7 +125,7 @@ def test_the_choice_can_be_given_on_the_command_line():
     assert from_text("all", THE_FOUR) is None
     assert from_text("2,4", THE_FOUR) == ["citation_precision", "semantic_judgment"]
     assert from_text("semantic_judgment, score_summary", THE_FOUR) == ["semantic_judgment", "score_summary"]
-    with pytest.raises(ValueError, match="1 to 4"):
+    with pytest.raises(ValueError, match="1 to 5"):
         from_text("9", THE_FOUR)
     with pytest.raises(ValueError, match="no_such_tool"):
         from_text("no_such_tool", THE_FOUR)
@@ -163,7 +164,7 @@ def test_run_tools_on_the_command_line_skips_the_question(monkeypatch, capsys):
     said = capsys.readouterr().out
     assert "Tools for this run: citation_precision, semantic_judgment" in said
     assert "Not chosen: score_summary, citation_consistency" in said
-    with pytest.raises(SystemExit, match="1 to 4"):
+    with pytest.raises(SystemExit, match="1 to 5"):
         tools_for_this_run(_parser().parse_args(["--source", "a", "--summaries", "b", "--run-tools", "8"]), _tools())
 
 
@@ -243,7 +244,8 @@ async def test_only_semantic_judgment_chosen_gives_a_report_for_it(sample_dirs, 
     payload = json.loads(outcome.report_json.read_text())
     assert payload["status"] == "complete"
     assert payload["tools"] == {"chosen": ["semantic_judgment"],
-                                "not_chosen": ["score_summary", "citation_precision", "citation_consistency"]}
+                                "not_chosen": ["score_summary", "citation_precision", "citation_consistency",
+                                               "source_faithfulness"]}
     assert payload["semantic_judgment"][0]["pairs"][0]["score"] == 1.0
     assert payload["citation_precision"] == [] and payload["citation_consistency"] == []
     md = outcome.report_md.read_text()

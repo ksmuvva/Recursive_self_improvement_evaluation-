@@ -25,7 +25,7 @@ ALWAYS_ON = frozenset({"find_evaluation_cases", "note"})
 # Helpers that only serve one tool. They are on when that tool is chosen and off when it is not.
 NEEDS = {"score_summary": ("open_evaluation_case", "allowed_score_range", "write_html_report")}
 # The order of the list the user sees; any other tool comes after these.
-ORDER = ("score_summary", "citation_precision", "citation_consistency", "semantic_judgment")
+ORDER = ("score_summary", "citation_precision", "citation_consistency", "semantic_judgment", "source_faithfulness")
 SCORING_TOOL = "score_summary"  # without it a run does not score the summaries
 
 
