@@ -7,7 +7,15 @@ from types import SimpleNamespace
 
 import pytest
 from reports import good_report
-from test_agent_run import ScriptedModel, _FakeEmbedder, _FakeJudge, submit, use_model
+from test_agent_run import (
+    FAITHFULNESS_CALLS,
+    ScriptedModel,
+    _FakeEmbedder,
+    _FakeFaithJudge,
+    _FakeJudge,
+    submit,
+    use_model,
+)
 
 from rsi_eval.agent import AgentOptions
 from rsi_eval.cli import _parser, semantic_status
@@ -65,6 +73,7 @@ async def _run(mode, sample_dirs, tmp_path, monkeypatch, calls, commentary=None)
     use_model(monkeypatch, model)
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIJudge", _FakeJudge)
+    monkeypatch.setattr("rsi_eval.faithfulness.OpenAIFaithJudge", _FakeFaithJudge)
     sources, summaries = sample_dirs
     outcome = await run_evaluation(
         RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
@@ -96,7 +105,7 @@ async def test_without_an_embedding_model_semantic_judgment_is_skipped_cleanly(
 async def test_with_an_embedding_model_semantic_judgment_runs(mode, sample_dirs, tmp_path, monkeypatch):
     monkeypatch.setenv(EMBEDDING_MODEL_ENV, "fake-embedding")
     model, outcome = await _run(mode, sample_dirs, tmp_path, monkeypatch, [
-        ("semantic_judgment", {"source_file": "solar_report.md"}), submit(good_report())])
+        ("semantic_judgment", {"source_file": "solar_report.md"}), *FAITHFULNESS_CALLS, submit(good_report())])
     assert "semantic_judgment" in model.seen_tools
     payload = json.loads(outcome.report_json.read_text())
     assert payload["semantic_judgment_skipped"] is None
@@ -108,7 +117,8 @@ async def test_with_an_embedding_model_semantic_judgment_runs(mode, sample_dirs,
 async def test_with_the_model_set_the_self_check_still_asks_for_it(sample_dirs, tmp_path, monkeypatch):
     monkeypatch.setenv(EMBEDDING_MODEL_ENV, "fake-embedding")
     _, outcome = await _run("local", sample_dirs, tmp_path, monkeypatch, [
-        submit(good_report()), ("semantic_judgment", {"source_file": "solar_report.md"}), submit(good_report())])
+        *FAITHFULNESS_CALLS, submit(good_report()),
+        ("semantic_judgment", {"source_file": "solar_report.md"}), submit(good_report())])
     assert outcome.attempts == 2  # the first submission was sent back: runs not compared
 
 
@@ -122,6 +132,7 @@ async def test_the_agent_run_is_narrated_line_by_line(mode, sample_dirs, tmp_pat
     await _run(mode, sample_dirs, tmp_path, monkeypatch, [
         ("find_evaluation_cases", {}),
         ("semantic_judgment", {"source_file": "solar_report.md"}),
+        *FAITHFULNESS_CALLS,
         submit(good_report()),
     ], commentary=Commentary(stream=out))
     lines = out.getvalue().splitlines()

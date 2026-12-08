@@ -68,7 +68,9 @@ class EvalContext:
     semantic_skipped: str | None = None  # why semantic judgment did not run (no embedding model set)
     # Source faithfulness (tool five): the NLI judge and the reports per source (one per summary)
     faithfulness_judge: Any = None
+    faithfulness_required: bool = False  # the source_faithfulness tool is loaded and can run
     faithfulness_results: dict[str, list[Any]] = field(default_factory=dict)
+    faithfulness_skipped: str | None = None  # why source faithfulness did not run (no embedding model set)
     # The user's choice of tools for this run (tool_choice.py): the ones chosen, the ones left out,
     # and whether the summaries are scored at all (False = summary scoring was left out).
     chosen: tuple[str, ...] = ()
@@ -233,6 +235,15 @@ def validate(report: EvaluationReport, ctx: EvalContext) -> list[str]:
             if len(readable) >= 2 and ev.source_file not in ctx.semantic_results:
                 problems.append(f"{ev.source_file}: it has {len(readable)} runs but their meaning was not "
                                 "compared. Run semantic_judgment on it.")
+
+    if ctx.faithfulness_required:
+        for ev in report.evaluations:
+            # The same summaries the tool checks: the ones paired with this source that could be read.
+            # A source with one summary counts too: there is no run to compare, but it can still be wrong.
+            readable = [n for n in inv.suggested_pairs.get(ev.source_file) or [] if inv.summary_text(n)]
+            if readable and inv.source_text(ev.source_file) and ev.source_file not in ctx.faithfulness_results:
+                problems.append(f"{ev.source_file}: its {len(readable)} summary file(s) were not checked "
+                                "against the source. Run source_faithfulness on it.")
 
     for name in sorted(source_names - seen_sources - set(report.unmatched_sources)):
         problems.append(f"Source '{name}' is neither evaluated nor listed in unmatched_sources.")

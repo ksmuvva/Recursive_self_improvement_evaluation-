@@ -316,6 +316,7 @@ def render_html(
     semantic: list | None = None,
     semantic_skipped: str | None = None,
     faithfulness: list | None = None,
+    faithfulness_skipped: str | None = None,
     chosen: tuple[str, ...] = (),
     not_chosen: tuple[str, ...] = (),
     title: str = "Summary evaluation report",
@@ -385,6 +386,9 @@ def render_html(
         from .faithfulness import html_section
 
         body.append(html_section(faithfulness))
+    elif faithfulness_skipped:
+        body.append('<h2>Source faithfulness</h2>'
+                    f'<div class="card"><p><b>Not run.</b> {_e(faithfulness_skipped)}</p></div>')
 
     if report.unmatched_sources or report.unmatched_summaries:
         items = [f"<li>Source with no summary: {_e(s)}</li>" for s in report.unmatched_sources]

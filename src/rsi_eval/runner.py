@@ -142,6 +142,44 @@ def _set_up_semantic(context: EvalContext, options: AgentOptions) -> AgentOption
     return options
 
 
+def _set_up_faithfulness(context: EvalContext, options: AgentOptions) -> AgentOptions:
+    """Load the models when the source_faithfulness tool is in use, and make the self-check ask for it.
+
+    Without this the agent could leave the tool out and still have its report accepted, so the
+    tool ran on some runs and not on others. Like semantic judgment it needs an embedding model
+    (OPENAI_EMBEDDING_MODEL in .env, or --embedding-model), to find the source passages for each
+    sentence. Without one it is taken away from the agent, the self-check does not ask for it,
+    and the reports say it did not run. Not an error.
+
+    The chat model that gives the verdict for each sentence is the agent's own model.
+    """
+    import os
+
+    from agents.models import get_default_model
+
+    from . import faithfulness, semantic_judgment
+    from .discovery import load_tools
+
+    names = {t.name for t in load_tools(options.tools_dir)} | {t.name for t in options.extra_tools}
+    names -= options.skip_tools  # a tool the user left out of this run is not asked for
+    if "source_faithfulness" not in names:
+        context.faithfulness_required = False
+        return options
+    model = semantic_judgment.resolve_embedding_model(options.embedding_model)
+    if model is None and context.semantic_embedder is None:
+        context.faithfulness_required = False
+        context.faithfulness_skipped = faithfulness.SKIPPED_NO_MODEL
+        return replace(options, skip_tools=options.skip_tools | {"source_faithfulness"})
+    context.faithfulness_required = True
+    if context.semantic_embedder is None:  # semantic judgment is not in this run, so nothing made it yet
+        context.semantic_embedder = semantic_judgment.OpenAIEmbedder(model)
+    if context.faithfulness_judge is None:
+        chat_model = options.model if isinstance(options.model, str) and options.model else get_default_model()
+        context.faithfulness_judge = faithfulness.OpenAIFaithJudge(
+            chat_model, effort=os.getenv("OPENAI_REASONING_EFFORT") or None)
+    return options
+
+
 def unreadable_message(not_evaluated: dict[str, tuple[str, list[str]]]) -> str:
     lines = [("Stopped before scoring: these source files look unreadable, so their summaries "
               "would be judged against the wrong text.")]
@@ -200,6 +238,7 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions,
     _set_up_tool_choice(context, options)
     _set_up_citations(context, options)
     options = _set_up_semantic(context, options)
+    options = _set_up_faithfulness(context, options)
     if options.on_rate_limit is None:  # a wait for the model's rate limit is said in the commentary
         options = replace(options, on_rate_limit=context.say)
     if commentary is not None:
@@ -282,6 +321,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
         "semantic_judgment": [r.model_dump() for r in ctx.semantic_results.values()],
         "semantic_judgment_skipped": ctx.semantic_skipped,
         "source_faithfulness": [r.model_dump() for rs in ctx.faithfulness_results.values() for r in rs],
+        "source_faithfulness_skipped": ctx.faithfulness_skipped,
         "tools": {"chosen": list(ctx.chosen), "not_chosen": list(ctx.not_chosen)},
         "self_check": {
             "attempts": ctx.attempts,
@@ -302,6 +342,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
                     semantic=list(ctx.semantic_results.values()),
                     semantic_skipped=ctx.semantic_skipped,
                     faithfulness=[r for rs in ctx.faithfulness_results.values() for r in rs],
+                    faithfulness_skipped=ctx.faithfulness_skipped,
                     chosen=ctx.chosen, not_chosen=ctx.not_chosen),
         encoding="utf-8")
 

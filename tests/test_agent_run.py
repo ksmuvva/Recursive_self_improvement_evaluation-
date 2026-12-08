@@ -100,6 +100,22 @@ class _FakeJudge:
         return {n: Verdict(n=n, label="same", match=[1]) for n in range(1, len(this) + 1)}, []
 
 
+class _FakeFaithJudge:
+    """Stands in for the chat model that checks each sentence against the source: all supported."""
+
+    def __init__(self, model, **kwargs):
+        self.model = "fake-chat"
+
+    async def judge(self, sentences, retrieved, passages):
+        return {n: {"label": "supported", "evidence": retrieved[n - 1][:1], "note": ""}
+                for n in range(1, len(sentences) + 1)}, []
+
+
+# With an embedding model set, the self-check asks for source_faithfulness on every source.
+FAITHFULNESS_CALLS = [("source_faithfulness", {"source_file": "solar_report.md"}),
+                      ("source_faithfulness", {"source_file": "leave_policy.json"})]
+
+
 @pytest.mark.parametrize("mode", ["sandbox", "local"])
 async def test_agent_revises_until_self_check_passes(mode, sample_dirs, tmp_path, monkeypatch):
     flawed = good_report()
@@ -188,11 +204,13 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
                                  "summary_file": "solar_report_Run2_summary.txt", "findings": findings}),
         ("write_html_report", {"report": good_report().model_dump(), "file_name": "draft"}),
         ("semantic_judgment", {"source_file": "solar_report.md"}),
+        *FAITHFULNESS_CALLS,
         submit(good_report()),
     ])
     use_model(monkeypatch, model)
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIJudge", _FakeJudge)
+    monkeypatch.setattr("rsi_eval.faithfulness.OpenAIFaithJudge", _FakeFaithJudge)
     monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "fake-embedding")
     sources, summaries = sample_dirs
     outcome = await run_evaluation(

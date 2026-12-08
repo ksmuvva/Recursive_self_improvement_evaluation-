@@ -26,6 +26,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, Field
 
 from .cases import split_sentences
+from .env import EMBEDDING_MODEL_ENV
 from .semantic_judgment import (
     PAGE_CSS,
     SEMANTIC_CSS,
@@ -45,6 +46,10 @@ POINTS = {"supported": 1.0, "partial": PARTLY_WEIGHT}
 LEVEL = {"supported": "good", "partial": "fair", "contradicted": "poor", "not_found": "poor", "unjudged": "fair"}
 WORDS = {"supported": "Supported", "partial": "Partly supported", "contradicted": "Contradicted",
          "not_found": "Not in source", "unjudged": "Not judged"}
+
+SKIPPED_NO_MODEL = (f"Source faithfulness did not run: {EMBEDDING_MODEL_ENV} is not set in .env, so the "
+                    "summaries were not checked against the source sentence by sentence. This is not an error. "
+                    f"Set it (for example {EMBEDDING_MODEL_ENV}=text-embedding-3-small) to turn the tool on.")
 
 
 class Claim(BaseModel):

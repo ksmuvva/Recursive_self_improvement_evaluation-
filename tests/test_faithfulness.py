@@ -107,3 +107,107 @@ async def test_the_main_reports_include_the_faithfulness_section(sample_dirs):
     assert "## Source faithfulness" in md and "| **0.00** |" in md and "two, not three" in md
     page = render_html(good_report(), faithfulness=[rep])
     assert "<h2>Source faithfulness</h2>" in page and 'href="source_faithfulness_x_run1.html"' in page
+
+
+# --- the self-check asks for the tool, as it does for the other three -----------------------------
+
+
+def test_the_self_check_asks_for_the_tool_on_every_source(sample_dirs):
+    from reports import good_report
+
+    from rsi_eval.self_check import validate
+
+    inv = build_inventory(*sample_dirs)
+    asked = [p for p in validate(good_report(), EvalContext(inventory=inv, faithfulness_required=True))
+             if "Run source_faithfulness" in p]
+    # every source with a readable summary, a source with one run too (there is no run to compare, but
+    # the summary can still be wrong about its source)
+    assert [p.split(":")[0] for p in asked] == ["solar_report.md", "leave_policy.json"]
+    done = EvalContext(inventory=inv, faithfulness_required=True,
+                       faithfulness_results={"solar_report.md": [], "leave_policy.json": []})
+    assert not [p for p in validate(good_report(), done) if "source_faithfulness" in p]
+    # the tool is not in use for this run (not chosen, or no embedding model): nothing is asked
+    assert not [p for p in validate(good_report(), EvalContext(inventory=inv)) if "source_faithfulness" in p]
+
+
+async def _agent_run(sample_dirs, tmp_path, monkeypatch, calls, **options):
+    from test_agent_run import ScriptedModel, _FakeEmbedder, _FakeFaithJudge, _FakeJudge, use_model
+
+    from rsi_eval.agent import AgentOptions
+    from rsi_eval.runner import RunSettings, run_evaluation
+
+    model = ScriptedModel(calls)
+    use_model(monkeypatch, model)
+    monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
+    monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIJudge", _FakeJudge)
+    monkeypatch.setattr("rsi_eval.faithfulness.OpenAIFaithJudge", _FakeFaithJudge)
+    sources, summaries = sample_dirs
+    outcome = await run_evaluation(
+        RunSettings(source_dir=sources, summary_dir=summaries, output_dir=tmp_path / "out",
+                    state_dir=tmp_path / "state"),
+        AgentOptions(tools_dir=ROOT / "tools", skills_dir=tmp_path / "no_skills", memory=False, mode="local",
+                     **options))
+    return model, outcome
+
+
+async def test_a_report_is_sent_back_until_the_tool_has_run_on_every_source(sample_dirs, tmp_path, monkeypatch):
+    from reports import good_report
+    from test_agent_run import FAITHFULNESS_CALLS, submit
+
+    monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "fake-embedding")
+    model, outcome = await _agent_run(sample_dirs, tmp_path, monkeypatch, [
+        ("semantic_judgment", {"source_file": "solar_report.md"}),
+        submit(good_report()),                            # sent back: the tool has not run at all
+        FAITHFULNESS_CALLS[0], submit(good_report()),     # sent back: one source is still not checked
+        FAITHFULNESS_CALLS[1], submit(good_report())])    # accepted
+    assert "source_faithfulness" in model.seen_tools
+    assert outcome.attempts == 3 and not outcome.unresolved
+    payload = json.loads(outcome.report_json.read_text())
+    first, second, third = payload["self_check"]["problems_per_attempt"]
+    assert [p.split(":")[0] for p in first] == ["solar_report.md", "leave_policy.json"]
+    assert all("Run source_faithfulness on it." in p for p in first)
+    assert [p.split(":")[0] for p in second] == ["leave_policy.json"] and third == []
+    # Every summary of every source is in the reports, and nothing says the tool was skipped.
+    assert [r["summary_file"] for r in payload["source_faithfulness"]] == [
+        "solar_report_Run1_summary.txt", "solar_report_Run2_summary.txt", "leave_policy_Run1_summary.json"]
+    assert {r["judge_model"] for r in payload["source_faithfulness"]} == {"fake-chat"}
+    assert payload["source_faithfulness_skipped"] is None
+    assert "## Source faithfulness" in outcome.report_md.read_text()
+    assert "Not run." not in outcome.report_html.read_text()
+
+
+async def test_without_an_embedding_model_the_tool_is_skipped_and_the_reports_say_so(
+        sample_dirs, tmp_path, monkeypatch):
+    from reports import good_report
+    from test_agent_run import submit
+
+    monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)
+    model, outcome = await _agent_run(sample_dirs, tmp_path, monkeypatch, [submit(good_report())])
+    # The agent is not given the tool, and the self-check does not ask for it.
+    assert "source_faithfulness" not in model.seen_tools and "score_summary" in model.seen_tools
+    assert outcome.attempts == 1 and not outcome.unresolved
+    payload = json.loads(outcome.report_json.read_text())
+    assert payload["source_faithfulness"] == []
+    assert "OPENAI_EMBEDDING_MODEL" in payload["source_faithfulness_skipped"]
+    assert "## Source faithfulness\n\n**Not run.** Source faithfulness did not run" in outcome.report_md.read_text()
+    page = outcome.report_html.read_text()
+    assert "<h2>Source faithfulness</h2>" in page and "Source faithfulness did not run" in page
+
+
+async def test_chosen_on_its_own_it_uses_the_embedding_model_from_the_command_line(
+        sample_dirs, tmp_path, monkeypatch):
+    from test_agent_run import FAITHFULNESS_CALLS, submit
+    from test_tool_choice import unscored
+
+    from rsi_eval.tool_choice import choose
+
+    monkeypatch.delenv("OPENAI_EMBEDDING_MODEL", raising=False)  # only --embedding-model is given
+    choice = choose([t.name for t in load_tools(ROOT / "tools")], ["source_faithfulness"])
+    model, outcome = await _agent_run(
+        sample_dirs, tmp_path, monkeypatch, [*FAITHFULNESS_CALLS, submit(unscored())],
+        embedding_model="flag-embedding", skip_tools=choice.skip, not_chosen=choice.not_chosen)
+    assert "source_faithfulness" in model.seen_tools and "semantic_judgment" not in model.seen_tools
+    assert outcome.attempts == 1 and not outcome.unresolved
+    payload = json.loads(outcome.report_json.read_text())
+    assert {r["model"] for r in payload["source_faithfulness"]} == {"flag-embedding"}
+    assert len(payload["source_faithfulness"]) == 3 and payload["source_faithfulness_skipped"] is None

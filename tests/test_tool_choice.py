@@ -10,7 +10,15 @@ from pathlib import Path
 
 import pytest
 from reports import good_report
-from test_agent_run import ScriptedModel, _FakeEmbedder, _FakeJudge, submit, use_model
+from test_agent_run import (
+    FAITHFULNESS_CALLS,
+    ScriptedModel,
+    _FakeEmbedder,
+    _FakeFaithJudge,
+    _FakeJudge,
+    submit,
+    use_model,
+)
 
 from rsi_eval.agent import AgentOptions
 from rsi_eval.cli import _parser, tools_for_this_run
@@ -220,6 +228,7 @@ async def _run(sample_dirs, tmp_path, monkeypatch, calls, chosen):
     use_model(monkeypatch, model)
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIEmbedder", _FakeEmbedder)  # no network in tests
     monkeypatch.setattr("rsi_eval.semantic_judgment.OpenAIJudge", _FakeJudge)
+    monkeypatch.setattr("rsi_eval.faithfulness.OpenAIFaithJudge", _FakeFaithJudge)
     monkeypatch.setenv("OPENAI_EMBEDDING_MODEL", "fake-embedding")
     choice = choose([t.name for t in load_tools(TOOLS)], chosen)
     sources, summaries = sample_dirs
@@ -270,7 +279,7 @@ async def test_a_tool_that_was_not_chosen_is_not_asked_for(sample_dirs, tmp_path
 
 async def test_all_tools_is_the_run_as_it_always_was(sample_dirs, tmp_path, monkeypatch):
     model, outcome = await _run(sample_dirs, tmp_path, monkeypatch, [
-        ("semantic_judgment", {"source_file": "solar_report.md"}), submit(good_report())], None)
+        ("semantic_judgment", {"source_file": "solar_report.md"}), *FAITHFULNESS_CALLS, submit(good_report())], None)
     assert set(ALL_NINE) <= set(model.seen_tools) and "Tools for this run" not in model.instructions
     payload = json.loads(outcome.report_json.read_text())
     assert payload["tools"]["not_chosen"] == [] and payload["tools"]["chosen"] == THE_FOUR

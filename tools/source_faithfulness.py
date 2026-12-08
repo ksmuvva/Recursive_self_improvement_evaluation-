@@ -25,7 +25,7 @@ from rsi_eval.semantic_judgment import OpenAIEmbedder, resolve_embedding_model
 async def source_faithfulness(ctx: RunContextWrapper[EvalContext], source_file: str) -> str:
     """Check every summary of one source against the source itself, sentence by sentence.
 
-    Use it for every source. Returns JSON per summary: the faithfulness score (0 to
+    Use it for every source (the self-check asks for it). Returns JSON per summary: the faithfulness score (0 to
     1: 1 = every sentence is supported by the source), how many sentences are
     supported, partly supported, contradicted or not in the source, and each
     unfaithful sentence with what is wrong and the source passage. This is the

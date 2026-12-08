@@ -263,6 +263,8 @@ def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
     from .faithfulness import markdown_section
 
     lines += markdown_section([r for rs in getattr(ctx, "faithfulness_results", {}).values() for r in rs])
+    if getattr(ctx, "faithfulness_skipped", None):
+        lines += ["## Source faithfulness", "", f"**Not run.** {ctx.faithfulness_skipped}", ""]
 
     if report.unmatched_sources or report.unmatched_summaries:
         lines += ["## Unmatched files", ""]
