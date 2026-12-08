@@ -183,6 +183,8 @@ async def run_evaluation(settings: RunSettings, options: AgentOptions,
     )
     _set_up_citations(context, options)
     options = _set_up_semantic(context, options)
+    if options.on_rate_limit is None:  # a wait for the model's rate limit is said in the commentary
+        options = replace(options, on_rate_limit=context.say)
     if commentary is not None:
         commentary.say(f"Starting: {len(inv.sources)} source(s), {len(inv.summaries)} summary file(s)")
     if resolve_mode(options.mode) == "local":

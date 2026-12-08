@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -24,6 +25,7 @@ from openai.types.shared import Reasoning
 
 from .discovery import load_tools, skill_index
 from .instructions import build_instructions
+from .rate_limit import rate_limit_retry
 from .report import EvaluationReport
 from .citations import DEFAULT_CITATION_CONFIG
 from .rubric import DEFAULT_RUBRIC, load_rubric
@@ -60,6 +62,7 @@ class AgentOptions:
     embedding_model: str | None = None  # None = OPENAI_EMBEDDING_MODEL; neither set = semantic_judgment is off
     skip_tools: frozenset[str] = frozenset()  # tools in tools/ that are switched off for this run
     reasoning_summaries: bool = False  # ask the model for reasoning summaries (shown in the commentary)
+    on_rate_limit: Callable[[str], None] | None = None  # told when the agent waits for the model's rate limit
     extra_tools: list[Tool] = field(default_factory=list)
     extra_instructions: str = ""
 
@@ -107,6 +110,8 @@ def _common_kwargs(options: AgentOptions, mode_tools: list[Tool], instructions: 
             # Explicit settings replace the SDK's per-model defaults, so reasoning is opt-in here.
             reasoning=_reasoning(options) if options.reasoning_summaries else (
                 Reasoning(effort=effort) if (effort := os.getenv("OPENAI_REASONING_EFFORT")) else None),
+            # A rate-limit reply from the provider costs a wait, not the run (see rate_limit.py).
+            retry=rate_limit_retry(options.on_rate_limit),
         ),
         reset_tool_choice=False,
     )
