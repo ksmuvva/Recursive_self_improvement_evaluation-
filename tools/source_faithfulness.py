@@ -2,8 +2,9 @@
 
 Every sentence of every summary of one source is checked against the source
 itself (semantic judgment compares runs with each other; this compares each run
-with the source). The embedding model retrieves the closest source passages for
-each sentence; the chat model gives an NLI verdict: supported, partial,
+with the source). The source is embedded sentence by sentence; the embedding model
+retrieves the 5 closest source sentences for each summary sentence, and the chat
+model reads each with one sentence either side and gives an NLI verdict: supported, partial,
 contradicted or not in the source. Needs OPENAI_EMBEDDING_MODEL, like semantic
 judgment. The page is written to ``output/source_faithfulness_<source>_<runs>.html``.
 """
