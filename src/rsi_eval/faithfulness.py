@@ -39,6 +39,12 @@ from .semantic_judgment import (
 
 TOP_K = 5  # closest source sentences shown to the judge per summary sentence
 CONTEXT = 1  # source sentences either side of each match, shown with it
+# Source lines that are record-keeping, not content: never embedded or shown to the judge. The tool adds
+# the rubric's source banners ('SYNTHETIC TEST DATA - Not a live case record') to these.
+SOURCE_SKIP = (r"^interview id\s*:", r"^interview date\s*:", r"^interview questions?\s*\d*$",
+               r"^(uan|unique application number)\s*:",
+               r"^record scope\b", r"\bthis pdf includes\b", r"^empty source fields\b",  # the file's own scope note
+               r":\s*not recorded\.?$")  # an empty field says nothing
 PARTLY_WEIGHT = 0.5
 JUDGE_BATCH = 40
 LABELS = ("supported", "partial", "contradicted", "not_found")
@@ -154,9 +160,10 @@ class OpenAIFaithJudge:
         return out
 
 
-def source_sentences(source_text: str) -> list[str]:
-    """The source's sentences, in order: each one is embedded on its own."""
-    return [u for u in split_sentences(source_text) if re.search(r"\w", u)]
+def source_sentences(source_text: str, skip: tuple[str, ...] = SOURCE_SKIP) -> list[str]:
+    """The source's sentences, in order: each one is embedded on its own. Lines matching ``skip`` are left out."""
+    rx = [re.compile(p, re.IGNORECASE) for p in skip]
+    return [u for u in split_sentences(source_text) if re.search(r"\w", u) and not any(r.search(u) for r in rx)]
 
 
 def with_context(units: list[str], context: int = CONTEXT) -> dict[int, str]:
@@ -167,12 +174,12 @@ def with_context(units: list[str], context: int = CONTEXT) -> dict[int, str]:
 async def check_summary(source_file: str, summary_file: str, run: str, summary_text: str, source_text: str,
                         embedder: Embedder, judge: FaithJudge | None,
                         citation_pattern: re.Pattern | None = None, top_k: int = TOP_K,
-                        context: int = CONTEXT) -> FaithReport:
+                        context: int = CONTEXT, skip: tuple[str, ...] = SOURCE_SKIP) -> FaithReport:
     """Every sentence of one summary against its source."""
     rep = FaithReport(source_file=source_file, summary_file=summary_file, run=run,
                       model=getattr(embedder, "model", ""), judge_model=getattr(judge, "model", "") if judge else "")
     sentences = prepare_run(run, summary_file, summary_text, citation_pattern).sentences
-    units = source_sentences(source_text)
+    units = source_sentences(source_text, skip)
     if not sentences or not units:
         rep.errors.append("no sentences to check" if not sentences else "the source has no text")
         return rep

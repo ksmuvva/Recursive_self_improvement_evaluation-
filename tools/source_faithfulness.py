@@ -17,7 +17,12 @@ import os
 from agents import RunContextWrapper, function_tool
 
 from rsi_eval.citation_consistency import page_name
-from rsi_eval.faithfulness import OpenAIFaithJudge, check_summary, render_page
+from rsi_eval.faithfulness import (
+    SOURCE_SKIP,
+    OpenAIFaithJudge,
+    check_summary,
+    render_page,
+)
 from rsi_eval.self_check import EvalContext
 from rsi_eval.semantic_judgment import OpenAIEmbedder, resolve_embedding_model
 
@@ -54,6 +59,8 @@ async def source_faithfulness(ctx: RunContextWrapper[EvalContext], source_file: 
                                                     or get_default_model(),
                                                     effort=os.getenv("OPENAI_REASONING_EFFORT") or None)
     pattern = state.citation_config.citation if state.citation_config else None
+    banners = state.rubric.calibration.source_banners if state.rubric and state.rubric.calibration else None
+    skip = SOURCE_SKIP + tuple(banners.patterns if banners else ())
     state.say(f"checking {len(names)} summaries of {source_file} against the source")
     reports = []
     for i, name in enumerate(names, 1):
@@ -61,7 +68,8 @@ async def source_faithfulness(ctx: RunContextWrapper[EvalContext], source_file: 
         if s.text:
             label = f"Run{s.run}" if s.run is not None else f"Summary{i}"
             reports.append(await check_summary(source_file, name, label, s.text, source_text,
-                                               state.semantic_embedder, state.faithfulness_judge, pattern))
+                                               state.semantic_embedder, state.faithfulness_judge, pattern,
+                                               skip=skip))
     if not reports:
         return f"'{source_file}' has no readable summaries."
     page = page_name(source_file, [r.run for r in reports], prefix="source_faithfulness")
