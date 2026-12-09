@@ -8,6 +8,7 @@ from agents.tool_context import ToolContext
 
 from rsi_eval.discovery import load_tools
 from rsi_eval.faithfulness import (
+    SOURCE_SKIP,
     check_summary,
     render_page,
     source_sentences,
@@ -57,6 +58,18 @@ def test_source_is_embedded_by_sentence_and_shown_with_its_neighbours():
     assert shown[1] == " ".join(units[:2])  # no sentence before the first
     assert shown[2] == " ".join(units)  # "She" comes with the sentence that says who she is
     assert with_context(units, context=0)[2] == units[1]
+
+
+def test_record_keeping_lines_are_not_embedded():
+    text = ("SYNTHETIC TEST DATA - Not a live case record\nInterview id: Synth2026\nInterview date: 2026-01-01\n"
+            "Uan: 0000-1111\nUnique application number: 0000-1111\nInterview questions 36\n"
+            "Record scope: This PDF includes separate administrative details, interview questions and answers, "
+            "concluding information, outstanding evidence, comments and source metadata. Empty source fields are "
+            "explicitly shown as Not recorded.\nOutstanding evidence: Not recorded\n"
+            "Question: Who do you fear?\nAnswer: I fear Adamu.\nLanguage: HAUSA")
+    banners = ("synthetic test data", "not a live case record")  # from the rubric's source_banners
+    assert source_sentences(text, SOURCE_SKIP + banners) == [
+        "Question: Who do you fear?", "Answer: I fear Adamu.", "Language: HAUSA"]
 
 
 async def test_scores_each_sentence_against_the_source():
