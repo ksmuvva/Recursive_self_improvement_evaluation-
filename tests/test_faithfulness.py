@@ -7,7 +7,12 @@ from pathlib import Path
 from agents.tool_context import ToolContext
 
 from rsi_eval.discovery import load_tools
-from rsi_eval.faithfulness import check_summary, render_page, source_passages
+from rsi_eval.faithfulness import (
+    check_summary,
+    render_page,
+    source_sentences,
+    with_context,
+)
 from rsi_eval.inventory import build_inventory
 from rsi_eval.self_check import EvalContext
 
@@ -43,11 +48,15 @@ class ScriptedJudge:
         return self.verdicts, []
 
 
-def test_passages_keep_whole_sentences():
-    assert source_passages(SOURCE_TEXT, max_words=12) == [
-        "The applicant moved to Leeds in 2019 and works as a nurse.",
-        "She has two children at the local school.",
-        "Her rent is paid monthly to a housing association."]
+def test_source_is_embedded_by_sentence_and_shown_with_its_neighbours():
+    units = source_sentences(SOURCE_TEXT)
+    assert units == ["The applicant moved to Leeds in 2019 and works as a nurse.",
+                     "She has two children at the local school.",
+                     "Her rent is paid monthly to a housing association."]
+    shown = with_context(units)
+    assert shown[1] == " ".join(units[:2])  # no sentence before the first
+    assert shown[2] == " ".join(units)  # "She" comes with the sentence that says who she is
+    assert with_context(units, context=0)[2] == units[1]
 
 
 async def test_scores_each_sentence_against_the_source():
@@ -57,10 +66,9 @@ async def test_scores_each_sentence_against_the_source():
         1: {"label": "supported", "evidence": [1], "note": ""},
         2: {"label": "contradicted", "evidence": [2], "note": "two children, not three"},
         3: {"label": "partial", "evidence": [3, 99], "note": "monthly, housing association"}})
-    # passages of one sentence each, so retrieval is exact
-    rep = await check_summary(SOURCE, "s.json", "Run1", summary, SOURCE_TEXT, KeywordEmbedder(), judge,
-                              top_k=1, passage_words=12)
-    assert [c.retrieved for c in rep.claims] == [[1], [2], [3]]
+    rep = await check_summary(SOURCE, "s.json", "Run1", summary, SOURCE_TEXT, KeywordEmbedder(), judge, top_k=1)
+    assert [c.retrieved for c in rep.claims] == [[1], [2], [3]]  # each to its own source sentence
+    assert rep.passages[2] == SOURCE_TEXT  # sentence 2 reaches the judge with its neighbours
     assert [c.label for c in rep.claims] == ["supported", "contradicted", "partial"]
     assert rep.claims[2].evidence == [3]  # a passage that does not exist is dropped
     assert rep.score == 0.5  # (1 + 0 + 0.5) / 3
@@ -131,7 +139,13 @@ def test_the_self_check_asks_for_the_tool_on_every_source(sample_dirs):
 
 
 async def _agent_run(sample_dirs, tmp_path, monkeypatch, calls, **options):
-    from test_agent_run import ScriptedModel, _FakeEmbedder, _FakeFaithJudge, _FakeJudge, use_model
+    from test_agent_run import (
+        ScriptedModel,
+        _FakeEmbedder,
+        _FakeFaithJudge,
+        _FakeJudge,
+        use_model,
+    )
 
     from rsi_eval.agent import AgentOptions
     from rsi_eval.runner import RunSettings, run_evaluation

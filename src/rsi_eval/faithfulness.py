@@ -3,9 +3,10 @@
 Unlike semantic judgment (run against run), every sentence of a summary is checked
 against the source itself:
 
-1. **Retrieve.** The source is cut into passages of about ``PASSAGE_WORDS`` words.
-   Every passage and every summary sentence is embedded, and each sentence gets the
-   ``TOP_K`` passages closest to it by cosine.
+1. **Retrieve.** The source is split into sentences. Every source sentence and every
+   summary sentence is embedded, and each summary sentence gets the ``TOP_K`` source
+   sentences closest to it by cosine. Each is shown to the judge as a passage: the
+   sentence with ``CONTEXT`` sentences either side, so "she" or "there" keeps its meaning.
 2. **Judge.** A chat model reads each sentence with its passages and gives an
    NLI-style verdict: supported, partial, contradicted, or not_found.
 3. **Score.** The average over the judged sentences: supported = 1,
@@ -32,13 +33,12 @@ from .semantic_judgment import (
     SEMANTIC_CSS,
     Embedder,
     _e,
-    chunks,
     cosine,
     prepare_run,
 )
 
-PASSAGE_WORDS = 150  # source passage size for retrieval
-TOP_K = 3  # passages shown to the judge per sentence
+TOP_K = 5  # closest source sentences shown to the judge per summary sentence
+CONTEXT = 1  # source sentences either side of each match, shown with it
 PARTLY_WEIGHT = 0.5
 JUDGE_BATCH = 40
 LABELS = ("supported", "partial", "contradicted", "not_found")
@@ -58,7 +58,7 @@ class Claim(BaseModel):
     label: str = "unjudged"  # one of LABELS, or unjudged
     evidence: list[int] = Field(default_factory=list, description="Passages the judge cites, best first")
     retrieved: list[int] = Field(default_factory=list, description="Passages retrieval gave the judge")
-    similarity: float = 0.0  # cosine to the closest passage
+    similarity: float = 0.0  # cosine to the closest source sentence
     note: str = ""
 
 
@@ -154,31 +154,35 @@ class OpenAIFaithJudge:
         return out
 
 
-def source_passages(source_text: str, max_words: int = PASSAGE_WORDS) -> list[str]:
-    """The source in passages of about ``max_words`` words, whole sentences only."""
-    units = [u for u in split_sentences(source_text) if re.search(r"\w", u)]
-    return chunks(units, max_words)
+def source_sentences(source_text: str) -> list[str]:
+    """The source's sentences, in order: each one is embedded on its own."""
+    return [u for u in split_sentences(source_text) if re.search(r"\w", u)]
+
+
+def with_context(units: list[str], context: int = CONTEXT) -> dict[int, str]:
+    """Source sentence n (from 1) with ``context`` sentences either side: what the judge reads."""
+    return {n: " ".join(units[max(0, n - 1 - context):n + context]) for n in range(1, len(units) + 1)}
 
 
 async def check_summary(source_file: str, summary_file: str, run: str, summary_text: str, source_text: str,
                         embedder: Embedder, judge: FaithJudge | None,
                         citation_pattern: re.Pattern | None = None, top_k: int = TOP_K,
-                        passage_words: int = PASSAGE_WORDS) -> FaithReport:
+                        context: int = CONTEXT) -> FaithReport:
     """Every sentence of one summary against its source."""
     rep = FaithReport(source_file=source_file, summary_file=summary_file, run=run,
                       model=getattr(embedder, "model", ""), judge_model=getattr(judge, "model", "") if judge else "")
     sentences = prepare_run(run, summary_file, summary_text, citation_pattern).sentences
-    passages = source_passages(source_text, passage_words)
-    if not sentences or not passages:
+    units = source_sentences(source_text)
+    if not sentences or not units:
         rep.errors.append("no sentences to check" if not sentences else "the source has no text")
         return rep
     try:
-        pv = await embedder.embed(passages)
+        pv = await embedder.embed(units)
         sv = await embedder.embed(sentences)
     except Exception as exc:  # noqa: BLE001 - report it rather than stop the evaluation
         rep.errors.append(f"embedding failed: {type(exc).__name__}: {exc}")
         return rep
-    numbered = dict(enumerate(passages, 1))
+    numbered = with_context(units, context)  # retrieval is by sentence; the judge sees it in context
     retrieved, best = [], []
     for v in sv:
         ranked = sorted(((cosine(v, w), p) for p, w in zip(numbered, pv)), reverse=True)[:top_k]
@@ -213,7 +217,8 @@ def render_page(reports: list[FaithReport]) -> str:
     """One page for a source: per summary, the score and every sentence with its verdict and evidence."""
     parts = [f"<h1>Source faithfulness: {_e(reports[0].source_file)}</h1>",
              ('<p class="muted">Every summary sentence checked against the source. Retrieval (embeddings: '
-              f"{_e(reports[0].model)}) picks the closest source passages; the chat model "
+              f"{_e(reports[0].model)}) picks the {TOP_K} closest source sentences, each shown with "
+              f"{CONTEXT} sentence(s) either side; the chat model "
               f"({_e(reports[0].judge_model or 'none')}) gives the verdict. Score: supported = 1, partly = "
               f"{PARTLY_WEIGHT:g}, contradicted or not in source = 0.</p>")]
     for r in reports:
