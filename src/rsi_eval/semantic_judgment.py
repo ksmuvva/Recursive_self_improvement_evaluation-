@@ -965,6 +965,11 @@ def render_page(rep: SemanticReport, generated_at: str | None = None) -> str:
              f" · generated {_e(stamp)}</div>",
              '<p class="muted">Do the summary runs say the same things? Every line of each run is compared '
              "with the other run: sentences by meaning, short lines such as ids and dates word for word.</p>"]
+    from .faithfulness import (
+        glance_html,  # late import: faithfulness builds on this module
+    )
+
+    parts.append(glance_html([rep], None))
     if rep.errors:
         parts.append('<div class="card poor"><b>Problems:</b> ' + _e(" ".join(rep.errors)) + "</div>")
     if len(rep.pairs) > 1:

@@ -284,3 +284,23 @@ async def test_openai_rerank_keeps_only_listed_candidates_and_pads_from_cosine()
     order, errors = await OpenAIFaithJudge("m", client=Client()).rerank(
         ["a sentence"], [[4, 7, 2, 9]], ["x"] * 10, keep=3)
     assert order == [[7, 4, 2]] and errors == []  # 99 is not a candidate; the duplicate 7 is dropped
+
+
+async def test_grounding_errors_and_the_glance_table_reach_every_report():
+    from rsi_eval.faithfulness import glance_html, glance_markdown
+
+    summary = ("The applicant moved to Leeds in 2019. She has three children. Her rent is paid monthly. "
+               "She owns a red car.")
+    judge = ScriptedJudge({1: {"label": "supported", "evidence": [1], "note": ""},
+                           2: {"label": "contradicted", "evidence": [2], "note": "two, not three"},
+                           3: {"label": "partial", "evidence": [3], "note": "housing association"},
+                           4: {"label": "not_found", "evidence": [], "note": "no car in the source"}})
+    rep = await check_summary(SOURCE, "s.json", "Run1", summary, SOURCE_TEXT, KeywordEmbedder(), judge, top_k=1)
+    assert rep.score == 0.375  # (1 + 0 + 0.5 + 0) / 4
+    assert (rep.grounding_error_rate, rep.contradiction_rate, rep.unsupported_rate) == (0.5, 0.25, 0.25)
+    assert rep.model_dump()["grounding_error_rate"] == 0.5  # lands in the evaluation JSON
+    page, md = glance_html(None, [rep]), "\n".join(glance_markdown(None, [rep]))
+    for text in (page, md, render_page([rep])):
+        assert "At a glance" in text and "How to read these scores" in text
+        assert "50% (High): 1 contradicted, 1 not in source" in text
+    assert glance_html(None, []) == "" and glance_markdown(None, []) == []

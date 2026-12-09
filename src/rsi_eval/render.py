@@ -165,6 +165,10 @@ def tools_note(chosen: tuple[str, ...], not_chosen: tuple[str, ...]) -> list[str
 
 def render_markdown(report: EvaluationReport, ctx: EvalContext) -> str:
     lines = ["# Summary evaluation report", ""]
+    from .faithfulness import glance_markdown
+
+    lines += glance_markdown(list(ctx.semantic_results.values()),
+                             [r for rs in getattr(ctx, "faithfulness_results", {}).values() for r in rs])
     lines += tools_note(ctx.chosen, ctx.not_chosen)
     unreliable = unreliable_runs(report, ctx.unresolved)
     if unreliable:

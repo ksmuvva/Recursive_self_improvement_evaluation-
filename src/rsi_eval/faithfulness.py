@@ -25,7 +25,7 @@ import json
 import re
 from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from .cases import split_sentences
 from .env import EMBEDDING_MODEL_ENV
@@ -87,6 +87,28 @@ class FaithReport(BaseModel):
     @property
     def unfaithful(self) -> list[Claim]:
         return [c for c in self.claims if c.label in ("contradicted", "not_found")]
+
+    def _rate(self, *labels: str) -> float | None:
+        judged = sum(n for k, n in self.counts.items() if k != "unjudged")
+        return round(sum(self.counts.get(k, 0) for k in labels) / judged, 4) if judged else None
+
+    @computed_field
+    @property
+    def grounding_error_rate(self) -> float | None:
+        """Share of judged sentences the source does not back: contradicted or not in the source."""
+        return self._rate("contradicted", "not_found")
+
+    @computed_field
+    @property
+    def contradiction_rate(self) -> float | None:
+        """Intrinsic: the summary states something the source says differently."""
+        return self._rate("contradicted")
+
+    @computed_field
+    @property
+    def unsupported_rate(self) -> float | None:
+        """Extrinsic: the summary adds something the source never states."""
+        return self._rate("not_found")
 
 
 class FaithJudge(Protocol):
@@ -274,10 +296,10 @@ def render_page(reports: list[FaithReport]) -> str:
               f"reranks them and keeps {TOP_K}, each shown with "
               f"{CONTEXT} sentence(s) either side; the chat model "
               f"({_e(reports[0].judge_model or 'none')}) gives the verdict. Score: supported = 1, partly = "
-              f"{PARTLY_WEIGHT:g}, contradicted or not in source = 0.</p>")]
+              f"{PARTLY_WEIGHT:g}, contradicted or not in source = 0.</p>"), glance_html(None, reports)]
     for r in reports:
-        level = "good" if (r.score or 0) >= 0.9 else "fair" if (r.score or 0) >= 0.7 else "poor"
-        counts = ", ".join(f"{WORDS[k]}: {n}" for k, n in r.counts.items() if n)
+        level = faith_band(r.score)[1]
+        counts = ", ".join(f"{WORDS[k]}: {n}" for k, n in r.counts.items() if n) + f". Grounding errors: {_errors_text(r)}"
         rows = "".join(
             f'<tr><td class="n">{c.n}</td><td>{_e(c.sentence)}</td>'
             f'<td class="res {LEVEL[c.label]}">{_e(WORDS[c.label])}'
@@ -313,9 +335,9 @@ def markdown_section(reports: list[FaithReport]) -> list[str]:
     lines = ["## Source faithfulness", "",
              ("Every summary sentence checked against its source: retrieval by embeddings, verdict by the chat "
               f"model. Score: supported = 1, partly = {PARTLY_WEIGHT:g}, contradicted or not in source = 0."), "",
-             "| Source | Run | Score | " + " | ".join(WORDS[k] for k in COLUMNS) + " |",
-             "|---" * (3 + len(COLUMNS)) + "|"]
-    lines += [f"| {r.source_file} | {r.run} | **{_score_text(r)}** | "
+             "| Source | Run | Score | Grounding errors | " + " | ".join(WORDS[k] for k in COLUMNS) + " |",
+             "|---" * (4 + len(COLUMNS)) + "|"]
+    lines += [f"| {r.source_file} | {r.run} | **{_score_text(r)}** | {_pct(r.grounding_error_rate)} | "
               + " | ".join(str(r.counts.get(k, 0)) for k in COLUMNS) + " |" for r in reports]
     lines.append("")
     for r in reports:
@@ -339,6 +361,7 @@ def html_section(reports: list[FaithReport]) -> str:
     head = "".join(f'<th class="{LEVEL[k]}">{_e(WORDS[k])}</th>' for k in COLUMNS)
     rows = "".join(
         f'<tr><th class="row">{_e(r.source_file)}</th><td>{_e(r.run)}</td><td><b>{_score_text(r)}</b></td>'
+        f'<td class="{error_band(r.grounding_error_rate)[1]}">{_pct(r.grounding_error_rate)}</td>'
         + "".join(f"<td>{r.counts.get(k, 0)}</td>" for k in COLUMNS)
         + (f'<td><a href="{_e(r.page)}">{_e(r.page)}</a></td>' if r.page else "<td></td>") + "</tr>"
         for r in reports)
@@ -346,7 +369,8 @@ def html_section(reports: list[FaithReport]) -> str:
            ('<p class="muted">Every summary sentence checked against its source: retrieval by embeddings, '
             f"verdict by the chat model. Score: supported = 1, partly = {PARTLY_WEIGHT:g}, contradicted or not in "
             "source = 0.</p>"), f"<style>{SEMANTIC_CSS}</style>",
-           (f'<table class="sim"><thead><tr><th>Source</th><th>Run</th><th>Score</th>{head}<th>Page</th></tr>'
+           (f'<table class="sim"><thead><tr><th>Source</th><th>Run</th><th>Score</th><th>Grounding errors</th>'
+            f'{head}<th>Page</th></tr>'
             f"</thead><tbody>{rows}</tbody></table>")]
     for r in reports:
         if r.unfaithful or r.errors:
@@ -357,3 +381,91 @@ def html_section(reports: list[FaithReport]) -> str:
             out.append(f'<div class="card"><h3>{_e(r.source_file)}, {_e(r.run)}: not supported by the source</h3>'
                        f'<ul class="only">{items}</ul>{errors}</div>')
     return "".join(out)
+
+
+# --- at a glance and the legend: at the top of every report that shows these two tools ----
+
+FAITH_BANDS = ((0.9, "Good", "good"), (0.7, "Fair", "fair"), (-1.0, "Poor", "poor"))  # (min score, label, level)
+ERROR_BANDS = ((0.05, "Low", "good"), (0.15, "Some", "fair"), (1.0, "High", "poor"))  # (max rate, label, level)
+
+
+def faith_band(score: float | None) -> tuple[str, str]:
+    return next(((lab, lev) for lo, lab, lev in FAITH_BANDS if score is not None and score >= lo), ("n/a", "fair"))
+
+
+def error_band(rate: float | None) -> tuple[str, str]:
+    return next(((lab, lev) for hi, lab, lev in ERROR_BANDS if rate is not None and rate <= hi), ("n/a", "fair"))
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.0%}"
+
+
+def _errors_text(r: FaithReport) -> str:
+    return (f"{_pct(r.grounding_error_rate)} ({error_band(r.grounding_error_rate)[0]}): "
+            f"{r.counts.get('contradicted', 0)} contradicted, {r.counts.get('not_found', 0)} not in source")
+
+
+def glance_rows(semantic: list | None, faithfulness: list[FaithReport] | None) -> list[tuple]:
+    """(source, check, runs, score, rating, level, grounding errors) for each result, semantic first per source."""
+    rows = []
+    for rep in semantic or []:
+        for p in rep.pairs:
+            rows.append((rep.source_file, "Semantic judgment (consistency)", f"{p.run_a} vs {p.run_b}",
+                         "n/a" if p.score is None else f"{p.score:.2f}", p.band, p.level, "—"))
+    for r in faithfulness or []:
+        label, level = faith_band(r.score)
+        rows.append((r.source_file, "Source faithfulness (accuracy)", r.run, _score_text(r), label, level,
+                     _errors_text(r)))
+    return sorted(rows, key=lambda row: row[0])
+
+
+LEGEND_ROWS = (
+    ("Semantic judgment", "Do two runs of the summariser say the same things? (consistency; the source is not used)",
+     "Each sentence: 1 = the other run states it, 0.5 = only partly, 0 = only in this run. Score = average, 0 to 1.",
+     "0.995+ Same · 0.75–0.99 Almost the same · 0.55–0.74 Some difference · below 0.55 A lot of difference"),
+    ("Source faithfulness", "Is everything the summary says backed by the source? (accuracy)",
+     ("Each sentence: 1 = supported, 0.5 = partly supported, 0 = contradicted or not in the source. "
+      "Score = average over judged sentences, 0 to 1."),
+     "0.90+ Good · 0.70–0.89 Fair · below 0.70 Poor"),
+    ("Grounding errors", "Share of summary sentences the source does not back (what is often called hallucination)",
+     ("Contradicted (intrinsic: the summary states something the source says differently) + not in source "
+      "(extrinsic: the summary adds something the source never states), over judged sentences. Partly supported "
+      "sentences are not counted."),
+     "up to 5% Low · 6–15% Some · above 15% High"),
+)
+LEGEND_NOTE = ("A score of 0.80 means about 80% of the content holds up. Partly = 0.5 and the rating bands are "
+               "starting values, not yet calibrated against human scores.")
+
+
+def glance_html(semantic: list | None, faithfulness: list[FaithReport] | None) -> str:
+    """The at-a-glance table and the legend, for the top of a page. Empty when neither tool ran."""
+    rows = glance_rows(semantic, faithfulness)
+    if not rows:
+        return ""
+    body = "".join(f'<tr><th class="row">{_e(s)}</th><td>{_e(c)}</td><td>{_e(run)}</td><td><b>{_e(sc)}</b></td>'
+                   f'<td class="{_e(lev)}">{_e(lab)}</td><td>{_e(err)}</td></tr>'
+                   for s, c, run, sc, lab, lev, err in rows)
+    legend = "".join(f"<tr><th class=\"row\">{_e(n)}</th><td>{_e(q)}</td><td>{_e(how)}</td><td>{_e(b)}</td></tr>"
+                     for n, q, how, b in LEGEND_ROWS)
+    return (f"<style>{SEMANTIC_CSS}</style><h2>At a glance</h2>"
+            '<table class="sim"><thead><tr><th>Source</th><th>Check</th><th>Run(s)</th><th>Score</th>'
+            f"<th>Rating</th><th>Grounding errors</th></tr></thead><tbody>{body}</tbody></table>"
+            '<h3>How to read these scores</h3>'
+            '<table class="sim"><thead><tr><th>Measure</th><th>Question</th><th>How it is scored</th>'
+            f"<th>Rating</th></tr></thead><tbody>{legend}</tbody></table>"
+            f'<p class="muted">{_e(LEGEND_NOTE)}</p>')
+
+
+def glance_markdown(semantic: list | None, faithfulness: list[FaithReport] | None) -> list[str]:
+    """The at-a-glance table and the legend, for the top of the Markdown report."""
+    rows = glance_rows(semantic, faithfulness)
+    if not rows:
+        return []
+    lines = ["## At a glance", "", "| Source | Check | Run(s) | Score | Rating | Grounding errors |",
+             "|---|---|---|---|---|---|"]
+    lines += [f"| {s} | {c} | {run} | **{sc}** | {lab} | {err} |" for s, c, run, sc, lab, _, err in rows]
+    lines += ["", "**How to read these scores**", "", "| Measure | Question | How it is scored | Rating |",
+              "|---|---|---|---|"]
+    lines += [f"| {n} | {q} | {how} | {b} |" for n, q, how, b in LEGEND_ROWS]
+    return lines + ["", f"_{LEGEND_NOTE}_", ""]
