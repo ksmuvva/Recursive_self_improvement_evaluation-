@@ -238,3 +238,49 @@ async def test_chosen_on_its_own_it_uses_the_embedding_model_from_the_command_li
     payload = json.loads(outcome.report_json.read_text())
     assert {r["model"] for r in payload["source_faithfulness"]} == {"flag-embedding"}
     assert len(payload["source_faithfulness"]) == 3 and payload["source_faithfulness_skipped"] is None
+
+
+class RerankingJudge(ScriptedJudge):
+    """Reranks by putting the last candidate first: the opposite of cosine order."""
+
+    def __init__(self, *a, fail=False, **kw):
+        super().__init__(*a, **kw)
+        self.fail, self.rerank_calls = fail, []
+
+    async def rerank(self, sentences, candidates, units, keep):
+        self.rerank_calls.append(candidates)
+        if self.fail:
+            raise RuntimeError("rerank down")
+        return [list(reversed(c))[:keep] for c in candidates], []
+
+
+async def test_candidates_are_reranked_before_judging():
+    judge = RerankingJudge({1: {"label": "supported", "evidence": [3], "note": ""}})
+    rep = await check_summary(SOURCE, "s.json", "Run1", "Her rent is paid to a housing association.", SOURCE_TEXT,
+                              KeywordEmbedder(), judge, top_k=1, candidates_k=3)
+    assert len(judge.rerank_calls[0][0]) == 3  # all three source sentences were candidates
+    assert rep.claims[0].retrieved == [judge.rerank_calls[0][0][-1]]  # the judge saw the reranked pick
+
+
+async def test_a_failed_rerank_keeps_cosine_order():
+    rep = await check_summary(SOURCE, "s.json", "Run1", "Her rent is paid to a housing association.", SOURCE_TEXT,
+                              KeywordEmbedder(), RerankingJudge(fail=True), top_k=1, candidates_k=3)
+    assert rep.claims[0].retrieved == [3]  # the rent sentence, closest by cosine
+    assert any("reranking failed" in e for e in rep.errors)
+
+
+async def test_openai_rerank_keeps_only_listed_candidates_and_pads_from_cosine():
+    from rsi_eval.faithfulness import OpenAIFaithJudge
+
+    class Resp:
+        output_text = json.dumps({"sentences": [{"n": 1, "best": [7, 99, 7]}]})
+
+    class Client:
+        class responses:
+            @staticmethod
+            async def create(**kw):
+                return Resp()
+
+    order, errors = await OpenAIFaithJudge("m", client=Client()).rerank(
+        ["a sentence"], [[4, 7, 2, 9]], ["x"] * 10, keep=3)
+    assert order == [[7, 4, 2]] and errors == []  # 99 is not a candidate; the duplicate 7 is dropped
