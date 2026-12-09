@@ -109,9 +109,38 @@ uv run rsi-eval --source examples/sample/sources --summaries examples/sample/sum
 | `citation_precision` | Checks every citation in a summary against the parts of the source it cites. It reports precision, claim accuracy and each citation that is wrong, too wide or too narrow. |
 | `citation_consistency` | Compares the citations of all runs of one source with each other. It reports how often the runs cite the same evidence and writes the table as an HTML page. |
 | `semantic_judgment` | Compares all runs of one source with each other, sentence by sentence: is each sentence also in the other run, partly, or only in this one? The chat model gives the verdict and the embedding model gives the similarity. Ids and dates are compared word for word. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
+| `source_faithfulness` | Checks every summary sentence against the source itself: supported, partly supported, contradicted, or not in the source. The embedding model finds the 20 closest source sentences, the chat model reranks them to 5 and gives the verdict. Record-keeping lines (ids, dates, banners) are left out. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
 | `write_html_report` | Writes a report as an HTML page with all the metric scores. Useful for a draft; it does not submit anything. |
 | `note` | Lets the agent write down a plan or a critique of its draft. Nothing is saved. |
 | `submit_evaluation` | Submits the finished report, which is checked against the real files. Any problems come back for the agent to fix and resubmit. |
 | `list_files`, `read_file`, `write_file`, `load_skill` | File access and skill loading on Windows (local mode). On Mac/Linux the agent gets a sandbox shell instead. |
+
+## Reading the scores: semantic judgment and source faithfulness
+
+Both tools give a score from **0 to 1**. Both work sentence by sentence, and the score is the average over the sentences:
+
+| Each sentence counts | Semantic judgment (run vs run) | Source faithfulness (summary vs source) |
+| --- | --- | --- |
+| **1** | the other run states the same point | the source supports it |
+| **0.5** | the other run states it only partly | the source supports it only partly |
+| **0** | only in this run | contradicted by the source, or not in the source |
+
+So a score of **0.80** means about 80% of the content holds up. For example, 8 of 10 sentences count 1 and 2 count 0, or 6 count 1 and 4 count 0.5. A sentence the chat model could not judge is left out of the faithfulness score and reported as an error.
+
+**The two tools answer different questions:**
+
+- **Semantic judgment = consistency.** Do two runs of the summariser, made from the same source, say the same things? It does not look at the source, so two runs that make the same mistake still score high.
+- **Source faithfulness = accuracy.** Is everything the summary says backed by the source? This is the check for invented or wrong content.
+
+**How to read a score:**
+
+| Score | Semantic judgment | Source faithfulness |
+| --- | --- | --- |
+| 0.995 to 1 | **Same:** the runs say the same things | **Good** (0.90 and above): almost every sentence is supported |
+| 0.75 to 0.99 | **Almost the same:** a few points differ | **Fair** (0.70 to 0.89): some sentences need checking |
+| 0.55 to 0.74 | **Some difference:** worth a look | **Poor** (below 0.70): many sentences are unsupported |
+| below 0.55 | **A lot of difference** | |
+
+The semantic judgment bands are set in `rubric/semantic_judgment.json`. The faithfulness colours are fixed in the code. The 0.5 for "partly" is a starting value; neither the weights nor the bands have been calibrated against human scores yet. Each report lists the sentences behind the score: for faithfulness, every unsupported sentence with the source evidence and what is wrong.
 
 Design notes, the rubric and how to add tools or skills: [docs/details.md](docs/details.md).
