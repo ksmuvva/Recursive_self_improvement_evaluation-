@@ -84,6 +84,8 @@ async def source_faithfulness(ctx: RunContextWrapper[EvalContext], source_file: 
         "source_file": source_file,
         "summaries": [{
             "run": r.run, "summary_file": r.summary_file, "faithfulness_score": r.score, "counts": r.counts,
+            "grounding_error_rate": r.grounding_error_rate, "contradiction_rate": r.contradiction_rate,
+            "unsupported_rate": r.unsupported_rate,
             "unfaithful": [{"n": c.n, "sentence": c.sentence, "verdict": c.label, "what_is_wrong": c.note,
                             "source_passage": r.passages.get((c.evidence or c.retrieved)[0], "")}
                            for c in r.unfaithful],

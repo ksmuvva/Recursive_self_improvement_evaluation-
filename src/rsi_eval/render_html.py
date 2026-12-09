@@ -337,6 +337,9 @@ def render_html(
     if rubric is not None and scoring:
         scale = ", ".join(f"{k} {v}" for k, v in rubric.scale.labels.items())
         body.append(f'<div class="muted">Scale: {_e(scale)}. Verdict: {_e(rubric.verdict_rule.description)}</div>')
+    from .faithfulness import glance_html
+
+    body.append(glance_html(semantic, faithfulness))
     if not_chosen:
         body.append(f'<div class="card"><b>Tools chosen for this run:</b> {_e(", ".join(chosen) or "none")}<br>'
                     f'<b>Not chosen, so not run:</b> {_e(", ".join(not_chosen))}</div>')
