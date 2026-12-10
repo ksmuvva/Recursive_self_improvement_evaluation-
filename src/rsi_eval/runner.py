@@ -85,15 +85,16 @@ def _set_up_citations(context: EvalContext, options: AgentOptions) -> None:
         return
     from agents.models import get_default_model
 
-    from .citation_consistency import DSPyConsistencyJudge
-    from .citation_judge import DSPyCitationJudge, make_lm
+    from .citation_consistency import OpenAIConsistencyJudge
+    from .citation_judge import OpenAICitationJudge
 
     model = options.citation_model or (options.model if isinstance(options.model, str) else None)
-    lm = make_lm(model or get_default_model(), options.citation_reasoning)
+    model = (model or get_default_model()).removeprefix("openai/")  # "openai/x" was the old DSPy spelling
+    effort = options.citation_reasoning
     if context.citations_required and context.citation_judge is None:
-        context.citation_judge = DSPyCitationJudge("", lm=lm)
+        context.citation_judge = OpenAICitationJudge(model, effort=effort)
     if context.consistency_required and context.consistency_judge is None:
-        context.consistency_judge = DSPyConsistencyJudge(lm)
+        context.consistency_judge = OpenAIConsistencyJudge(model, effort=effort)
 
 
 def _set_up_semantic(context: EvalContext, options: AgentOptions) -> AgentOptions:

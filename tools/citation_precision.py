@@ -4,7 +4,7 @@ For every cited sentence, code expands the citation (``[AIR Question 36-40]``
 becomes Q36 to Q40), fetches those parts of the source, flags any the source
 does not have, and finds uncited parts that match the sentence better. A model
 then judges, with high reasoning effort, which cited parts support the sentence
-(``rsi_eval/citation_judge.py``, a DSPy program). Code counts the results into a
+(``rsi_eval/citation_judge.py``). Code counts the results into a
 precision figure.
 
 The result is kept for the report (JSON, Markdown and HTML show it in their own

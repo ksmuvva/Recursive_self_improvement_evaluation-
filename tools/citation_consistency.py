@@ -2,7 +2,7 @@
 
 Runs only when a source has two or more summaries (Run1, Run2, Run3, ...). The
 runs are compared with each other only, never with the source. A model
-(``rsi_eval/citation_consistency.py``, a DSPy program with high reasoning
+(``rsi_eval/citation_consistency.py``, one call with high reasoning
 effort) lines the runs up statement by statement and judges each pair of
 citations by meaning. Code only numbers the lines, puts the exact text back,
 counts the verdicts and writes a spreadsheet-style HTML table named after the

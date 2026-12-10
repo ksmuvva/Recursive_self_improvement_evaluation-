@@ -1,7 +1,7 @@
 """Citation consistency: when one source has several summary runs, do the runs cite the same way?
 
 The runs are compared only with each other, never with the source. A model does
-the comparison (a DSPy program, high reasoning effort): it lines the runs up
+the comparison (one chat-model call answering in a strict JSON schema, high reasoning effort): it lines the runs up
 statement by statement, reads each run's citation for that statement, and
 judges whether they agree in meaning, not only in their numbers ("Question
 36-40" and "Question 36-39" point to the same evidence; "Question 41" and
@@ -23,10 +23,10 @@ from datetime import datetime, timezone
 from html import escape
 from typing import Any, Literal, Protocol
 
-import dspy
 from pydantic import BaseModel, Field
 
 from .cases import is_metadata_field, split_sentences
+from .citation_judge import ask_json
 
 RowVerdict = Literal["consistent", "partly_consistent", "inconsistent", "only_in_some_runs", "uncited"]
 VERDICT_LABEL = {"consistent": "Consistent", "partly_consistent": "Partly consistent",
@@ -65,36 +65,67 @@ class ConsistencyRow(BaseModel):
     difference: str = Field(description="How the runs' citations differ and whether that matters; empty if they agree")
 
 
-class CompareRunCitations(dspy.Signature):
-    """Compare how several summary runs of the same source cite their statements.
+CONSISTENCY_RULES = """Compare how several summary runs of the same source cite their statements.
 
-    The runs were produced from the same source, so they should make the same
-    statements and cite the same evidence. You see only the runs, not the
-    source: judge the runs against each other.
+The runs were produced from the same source, so they should make the same
+statements and cite the same evidence. You see only the runs, not the
+source: judge the runs against each other.
 
-    1. Line the runs up statement by statement. A statement may be worded
-       differently, split over two lines, or merged into one line in another run;
-       match on meaning. Put every line of every run in exactly one row.
-    2. For each row, read each run's citation and decide whether the runs cite
-       the same evidence. Judge meaning, not exact numbers: an overlapping range
-       that covers the same answers ("36-40" vs "36-39") can be consistent;
-       citing different questions for the same statement is not.
-    3. Give each row a verdict:
-       - consistent: every run makes the statement and cites the same evidence;
-       - partly_consistent: the runs' citations overlap but one is wider,
-         narrower or adds or drops a reference that may matter;
-       - inconsistent: the runs cite different evidence for the same statement;
-       - only_in_some_runs: at least one run does not make the statement at all;
-       - uncited: the runs make the statement but none cites anything.
-    4. Then say overall how consistent the runs' citations are, and how different
-       the runs are in what they say.
-    """
+1. Line the runs up statement by statement. A statement may be worded
+   differently, split over two lines, or merged into one line in another run;
+   match on meaning. Put every line of every run in exactly one row.
+2. For each row, read each run's citation and decide whether the runs cite
+   the same evidence. Judge meaning, not exact numbers: an overlapping range
+   that covers the same answers ("36-40" vs "36-39") can be consistent;
+   citing different questions for the same statement is not.
+3. Give each row a verdict:
+   - consistent: every run makes the statement and cites the same evidence;
+   - partly_consistent: the runs' citations overlap but one is wider,
+     narrower or adds or drops a reference that may matter;
+   - inconsistent: the runs cite different evidence for the same statement;
+   - only_in_some_runs: at least one run does not make the statement at all;
+   - uncited: the runs make the statement but none cites anything.
+4. Then say overall how consistent the runs' citations are, and how different
+   the runs are in what they say."""
 
-    runs: str = dspy.InputField(desc="JSON object: run label -> list of {id, text} lines, in order")
+_STRINGS = {"type": "array", "items": {"type": "string"}}
+CONSISTENCY_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["reasoning", "rows", "overall", "how_different"],
+    "properties": {
+        "reasoning": {"type": "string", "description":
+                      "Step by step: how you matched the statements and judged each citation difference"},
+        "rows": {"type": "array", "description": "One row per statement, in the order of the first run", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["statement", "cells", "verdict", "difference"],
+            "properties": {
+                "statement": {"type": "string", "description": "The statement in a few words, as the runs share it"},
+                "cells": {"type": "array", "description": "One cell per run, in run order", "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["run", "line_ids", "citations"],
+                    "properties": {
+                        "run": {"type": "string", "description": "Run label, e.g. Run1"},
+                        "line_ids": {**_STRINGS, "description":
+                                     "Ids of this run's lines that make the statement; empty if it is absent"},
+                        "citations": {"type": "string",
+                                      "description": "This run's citation(s) for the statement as written, or empty"},
+                    }}},
+                "verdict": {"type": "string", "enum": list(RowVerdict.__args__)},
+                "difference": {"type": "string", "description":
+                               "How the runs' citations differ and whether that matters; empty if they agree"},
+            }}},
+        "overall": {"type": "string",
+                    "description": "Two or three sentences: how consistent the citations are across runs"},
+        "how_different": {"type": "string",
+                          "description": "Two or three sentences: how different the runs are in content"},
+    },
+}
 
-    rows: list[ConsistencyRow] = dspy.OutputField(desc="One row per statement, in the order of the first run")
-    overall: str = dspy.OutputField(desc="Two or three sentences: how consistent the citations are across runs")
-    how_different: str = dspy.OutputField(desc="Two or three sentences: how different the runs are in content")
+
+def consistency_prompt(runs: list[RunText]) -> str:
+    payload = {r.label: [{"id": i, "text": t} for i, t in r.lines] for r in runs}
+    return (f"{CONSISTENCY_RULES}\n\nRUNS (run label -> its lines, in order, each with an id):\n"
+            f"{json.dumps(payload, ensure_ascii=False, indent=1)}")
 
 
 class ConsistencyJudge(Protocol):
@@ -102,23 +133,21 @@ class ConsistencyJudge(Protocol):
         """Rows, overall assessment, how different, reasoning."""
 
 
-class DSPyConsistencyJudge:
-    """Compares the runs in one call to ``dspy.ChainOfThought(CompareRunCitations)``."""
+class OpenAIConsistencyJudge:
+    """Compares the runs in one call to the chat model (OpenAI Responses API, strict JSON)."""
 
-    def __init__(self, lm: Any):
-        self.lm = lm
-        self.program = dspy.ChainOfThought(
-            CompareRunCitations,
-            rationale_field=dspy.OutputField(
-                desc="Step by step: how you matched the statements and judged each citation difference"),
-            rationale_field_type=str,
-        )
+    def __init__(self, model: str, client: Any = None, effort: str | None = "high"):
+        self.model, self.effort, self._client = model, effort, client
 
     async def compare(self, runs: list[RunText]) -> tuple[list[ConsistencyRow], str, str, str]:
-        payload = {r.label: [{"id": i, "text": t} for i, t in r.lines] for r in runs}
-        with dspy.context(lm=self.lm):
-            out = await self.program.acall(runs=json.dumps(payload, ensure_ascii=False, indent=1))
-        return list(out.rows or []), str(out.overall or ""), str(out.how_different or ""), str(out.reasoning or "")
+        if self._client is None:
+            from openai import AsyncOpenAI
+
+            self._client = AsyncOpenAI()
+        out = await ask_json(self._client, self.model, self.effort, consistency_prompt(runs),
+                             "citation_consistency", CONSISTENCY_SCHEMA)
+        rows = [ConsistencyRow.model_validate(r) for r in out.get("rows") or []]
+        return rows, str(out.get("overall") or ""), str(out.get("how_different") or ""), str(out.get("reasoning") or "")
 
 
 # --- the result ----------------------------------------------------------------------

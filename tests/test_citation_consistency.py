@@ -6,12 +6,11 @@ from pathlib import Path
 
 import pytest
 from agents.tool_context import ToolContext
-from dspy.utils import DummyLM
 from reports import good_report
 
 from rsi_eval.citation_consistency import (
     ConsistencyRow,
-    DSPyConsistencyJudge,
+    OpenAIConsistencyJudge,
     RunCell,
     build_report,
     compare_runs,
@@ -115,18 +114,31 @@ def test_page_is_a_spreadsheet_style_table():
     assert "<th>A</th>" in page and "Partly consistent" in page and "(absent)" in page
 
 
-# --- the model step through DSPy -------------------------------------------------------
+# --- the model step ------------------------------------------------------------------
 
 
-async def test_dspy_judge_runs_through_compare_runs():
+async def test_the_model_judge_runs_through_compare_runs():
+    from test_citations import FakeClient
+
     rows = [r.model_dump() for r in ROWS]
-    answer = {"reasoning": "Line 1 of each run is about fear of Adamu.", "rows": json.dumps(rows),
+    answer = {"reasoning": "Line 1 of each run is about fear of Adamu.", "rows": rows,
               "overall": "The runs cite differently.", "how_different": "Run2 drops the escape."}
-    lm = DummyLM([answer])
-    rep = await compare_runs("s", _runs(), DSPyConsistencyJudge(lm))
+    client = FakeClient(answer)
+    rep = await compare_runs("s", _runs(), OpenAIConsistencyJudge("gpt-test", client=client))
     assert rep.errors == [] and rep.rows[1].verdict == "inconsistent" and rep.reasoning.startswith("Line 1")
-    prompt = json.dumps(lm.history[-1]["messages"])
-    assert "Run2-L2" in prompt and "only_in_some_runs" in prompt  # the numbered lines and the verdict rules
+    request = client.requests[-1]
+    assert "Run2-L2" in request["input"] and "only_in_some_runs" in request["input"]  # numbered lines, verdict rules
+    assert request["text"]["format"]["strict"] and request["reasoning"] == {"effort": "high"}
+
+
+async def test_a_reply_that_breaks_the_schema_is_reported_not_lost():
+    from test_citations import FakeClient
+
+    bad = {"reasoning": "", "rows": [{"statement": "x", "cells": [], "verdict": "maybe", "difference": ""}],
+           "overall": "", "how_different": ""}
+    rep = await compare_runs("s", _runs(), OpenAIConsistencyJudge("gpt-test", client=FakeClient(bad)))
+    assert rep.errors and "ValidationError" in rep.errors[0]
+    assert all(g.verdict == "not_placed" for g in rep.rows)  # every line still listed
 
 
 # --- the tool, the self-check and the reports ------------------------------------------

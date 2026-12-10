@@ -332,9 +332,10 @@ to. The work is split:
 2. **A model** judges each cited sentence: which cited parts support it, which do
    not, and which uncited parts should have been cited. The verdict is
    *accurate*, *partly accurate* (too wide or too narrow), *inaccurate* (points
-   to the wrong place) or *unsupported*. This is a DSPy program
-   (`src/rsi_eval/citation_judge.py`): a typed `Signature` run with
-   `ChainOfThought`, at **high reasoning effort** by default.
+   to the wrong place) or *unsupported*. This is one chat-model call per
+   sentence (`src/rsi_eval/citation_judge.py`) that must answer in a strict JSON
+   schema, writing its reasoning before the verdict, at **high reasoning
+   effort** by default.
 3. **Code** counts the results per summary:
    - **citation precision**: cited parts that support their sentence, out of all cited parts;
    - **claim accuracy**: cited sentences whose citation is fully accurate.
@@ -349,9 +350,8 @@ example `(p. 12)`) only needs a new config, not new code. Options:
 `--citations <file>`, `--citation-model <name>` (default: `--model`) and
 `--citation-reasoning low|medium|high` (default `high`).
 
-The judge's prompt is not optimised automatically. A DSPy optimiser needs
-examples where a person has marked whether each citation is right. With about
-20 to 30 such examples the same program can be optimised.
+The judge's prompt is not optimised automatically. That needs examples where
+a person has marked whether each citation is right.
 
 ## Tool three: citation consistency
 
@@ -362,9 +362,9 @@ with the source**; tool two is the one that checks citations against the source.
 
 1. **Code** numbers each run's lines (`Run1-L1`, `Run2-L4`, ...) and leaves out
    short metadata fields such as `Name: ...`.
-2. **A model** does the comparison in one DSPy call
-   (`src/rsi_eval/citation_consistency.py`, `ChainOfThought`, high reasoning
-   effort). It lines the runs up statement by statement, even when they are
+2. **A model** does the comparison in one call
+   (`src/rsi_eval/citation_consistency.py`, a strict JSON schema with the
+   reasoning first, high reasoning effort). It lines the runs up statement by statement, even when they are
    worded, split or merged differently, and judges each row's citations by
    meaning, not only by their numbers. The verdict is *consistent*, *partly
    consistent* (one citation is wider, narrower, or adds or drops a reference),
@@ -565,8 +565,8 @@ src/rsi_eval/
   cases.py         tool one's exact measurements: pairing checks, sentence alignment, run diffs
   scorer.py        tool one's model scoring: one call per metric, following its skill, checked by code
   citations.py     tool two's exact parts: find, expand and fetch citations, count precision
-  citation_judge.py tool two's model part: the DSPy citation check
-  citation_consistency.py tool three: the DSPy run-vs-run comparison and its HTML table
+  citation_judge.py tool two's model part: the model's citation check
+  citation_consistency.py tool three: the model's run-vs-run comparison and its HTML table
   semantic_judgment.py tool four: every sentence of a run against the other run (chat model verdict, embedding similarity)
   leaks.py         the leak scan: pattern hits in a summary, each checked against the source
   skill_builder.py writes skills/*/SKILL.md from the rubric and rubric/skill_guidance.json

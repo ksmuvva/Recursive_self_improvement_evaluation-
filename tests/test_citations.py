@@ -1,14 +1,13 @@
-"""Tool two: citation precision. Code finds and fetches citations; a model (DSPy) judges them."""
+"""Tool two: citation precision. Code finds and fetches citations; a model judges them."""
 
 import json
 from pathlib import Path
 
 import pytest
 from agents.tool_context import ToolContext
-from dspy.utils import DummyLM
 from reports import good_report
 
-from rsi_eval.citation_judge import DSPyCitationJudge
+from rsi_eval.citation_judge import OpenAICitationJudge
 from rsi_eval.citations import (
     DEFAULT_CITATION_CONFIG,
     CitationConfig,
@@ -155,21 +154,45 @@ async def test_a_failed_model_call_is_reported_not_lost(cfg, inv):
     assert r.by_verdict["not_judged"] == 1 and len(r.claims) > 1
 
 
-async def test_dspy_judge_runs_through_check_citations(cfg):
+class FakeClient:
+    """Stands in for AsyncOpenAI: answers every Responses API call with ``answer`` and keeps the requests."""
+
+    def __init__(self, answer: dict):
+        self.requests: list[dict] = []
+        outer = self
+
+        class _Responses:
+            async def create(self, **kw):
+                outer.requests.append(kw)
+                return type("Response", (), {"output_text": json.dumps(answer)})()
+
+        self.responses = _Responses()
+
+
+async def test_the_model_judge_runs_through_check_citations(cfg):
     answer = {"reasoning": "The claim names Adamu; Q36 answers 'Adamu'.", "verdict": "accurate",
-              "supporting_refs": '["Q36"]', "unsupporting_refs": "[]", "should_cite": "[]", "observation": ""}
-    lm = DummyLM([answer])
-    judge = DSPyCitationJudge("gpt-test", lm=lm)
+              "supporting_refs": ["Q36"], "unsupporting_refs": [], "should_cite": [], "observation": ""}
+    client = FakeClient(answer)
+    judge = OpenAICitationJudge("gpt-test", client=client)
     source = "## Interview questions 36\nQuestion: Who do you fear?\nAnswer: Adamu\n" + "Padding words. " * 20
     r = await check_citations("s", "t", source, "The Applicant fears Adamu. [AIR Question 36]", cfg, judge)
     assert r.precision == 1.0 and r.claims[0].reasoning.startswith("The claim names Adamu")
-    prompt = json.dumps(lm.history[-1]["messages"])
-    assert "Answer: Adamu" in prompt and "partly_accurate" in prompt  # the cited part and the verdict rules
+    request = client.requests[-1]
+    assert "Answer: Adamu" in request["input"] and "partly_accurate" in request["input"]  # cited part, verdict rules
+    schema = request["text"]["format"]
+    assert schema["strict"] and schema["schema"]["properties"]["verdict"]["enum"] == [
+        "accurate", "partly_accurate", "inaccurate", "unsupported"]
+    assert list(schema["schema"]["properties"])[0] == "reasoning"  # reasoning is written before the verdict
 
 
-def test_dspy_judge_asks_for_high_reasoning_by_default():
-    judge = DSPyCitationJudge("gpt-5.1")
-    assert judge.lm.model == "openai/gpt-5.1" and judge.lm.kwargs.get("reasoning_effort") == "high"
+async def test_the_model_judge_asks_for_high_reasoning_by_default(cfg):
+    client = FakeClient({"reasoning": "", "verdict": "accurate", "supporting_refs": [], "unsupporting_refs": [],
+                         "should_cite": [], "observation": ""})
+    judge = OpenAICitationJudge("gpt-5.1", client=client)
+    source = "## Interview questions 36\nQuestion: Who do you fear?\nAnswer: Adamu\n" + "Padding words. " * 20
+    await check_citations("s", "t", source, "The Applicant fears Adamu. [AIR Question 36]", cfg, judge)
+    assert client.requests[-1]["model"] == "gpt-5.1"
+    assert client.requests[-1]["reasoning"] == {"effort": "high"}
 
 
 # --- the tool, the self-check and the reports -------------------------------------------
