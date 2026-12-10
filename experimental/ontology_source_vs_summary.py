@@ -110,9 +110,11 @@ async def evaluate(source_text: str, summary_text: str, judge: Judge, onto: dict
                                      extract(judge, onto, summary_text, "summary"))
     scope = [s for s in onto["sections"] if s.get("in_scope", True)]
     by = lambda fs, k: [f for f in fs if f["section"] == k]
-    results = await asyncio.gather(*(compare(judge, s, by(src, s["key"]), by(summ, s["key"])) for s in scope))
+    results = await asyncio.gather(*(compare(judge, s, by(src, s["key"]), by(summ, s["key"])) for s in scope),
+                                   return_exceptions=True)
+    errors = [f"{s['key']}: {type(r).__name__}: {r}" for s, r in zip(scope, results) if isinstance(r, Exception)]
     labels, notes, covered = {}, {}, set()
-    for r in results:
+    for r in (r for r in results if not isinstance(r, Exception)):
         covered |= set(r["covered_source_ids"])
         for v in r["summary_facts"]:
             labels[v["id"]], notes[v["id"]] = v["label"], (v["note"], v["source_ids"])
@@ -125,7 +127,7 @@ async def evaluate(source_text: str, summary_text: str, judge: Judge, onto: dict
     return {"overall": score(src, summ, labels, covered),
             "sections": {s["key"]: score(by(src, s["key"]), by(summ, s["key"]), labels, covered) for s in scope},
             "skipped_sections": [s["key"] for s in onto["sections"] if not s.get("in_scope", True)],
-            "summary_facts": summ, "source_facts": src}
+            "summary_facts": summ, "source_facts": src, "errors": errors}
 
 
 def _pct(x) -> str:
@@ -145,6 +147,7 @@ def render_html(r: dict, title: str) -> str:
             f"<h1>Experimental ontology check: {e(title)}</h1>"
             f"<p>Faithfulness {_pct(o['faithfulness'])} · Coverage {_pct(o['coverage'])} · "
             f"Contradictions {o['contradicted']} · Unsupported {o['unsupported']}</p>"
+            + "".join(f"<p><b>Not judged:</b> {e(x)}</p>" for x in r.get("errors", [])) +
             "<table border='1' cellpadding='4'><tr><th>Section</th><th>Faithfulness</th><th>Coverage</th>"
             f"<th>Contradicted</th><th>Unsupported</th></tr>{rows}</table>"
             f"<h2>Summary facts not supported</h2><ul>{bad or '<li>None</li>'}</ul>"
