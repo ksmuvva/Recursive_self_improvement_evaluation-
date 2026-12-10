@@ -1,0 +1,177 @@
+"""Experimental: compare a summary with its source through the summary's own ontology.
+
+Separate from the RSIEvaluator agent: it is not in tools/, changes no existing
+score and writes its own report. Steps:
+
+1. The chat model files the facts of the source and of the summary under the
+   sections in experimental/ontology.json (each source fact with its question
+   numbers, and marked key or minor).
+2. For each in-scope section, the chat model labels every summary fact
+   supported, contradicted or unsupported, and says which source facts the
+   summary covers.
+3. Plain counts give, per section and overall:
+   faithfulness = supported / summary facts, coverage = covered key source facts /
+   key source facts, and the number of contradictions. No 1-5 score.
+
+Run:  python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json
+Model: --model, else OPENAI_DEFAULT_MODEL. Reports: output/experimental_ontology_<summary>.json/.html
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import html
+import json
+import os
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+LABELS = ("supported", "contradicted", "unsupported")
+
+
+def _schema(props: dict) -> dict:
+    return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
+
+
+FACTS = _schema({"facts": {"type": "array", "items": _schema({
+    "section": {"type": "string"}, "fact": {"type": "string"},
+    "questions": {"type": "array", "items": {"type": "integer"}}, "key": {"type": "boolean"}})}})
+VERDICTS = _schema({
+    "summary_facts": {"type": "array", "items": _schema({
+        "id": {"type": "string"}, "label": {"type": "string", "enum": list(LABELS)},
+        "source_ids": {"type": "array", "items": {"type": "string"}}, "note": {"type": "string"}})},
+    "covered_source_ids": {"type": "array", "items": {"type": "string"}}})
+
+
+class Judge:
+    """Structured calls to the chat model. Pass ``client`` to use another (or a fake) one."""
+
+    def __init__(self, model: str, client=None, effort: str | None = None):
+        self.model, self.client, self.effort = model, client, effort
+
+    async def ask(self, prompt: str, name: str, schema: dict) -> dict:
+        if self.client is None:
+            from openai import AsyncOpenAI
+            self.client = AsyncOpenAI()
+        extra = {"reasoning": {"effort": self.effort}} if self.effort else {}
+        r = await self.client.responses.create(model=self.model, input=prompt, **extra, text={
+            "format": {"type": "json_schema", "name": name, "schema": schema, "strict": True}})
+        return json.loads(r.output_text)
+
+
+def _sections_text(onto: dict) -> str:
+    return "\n".join(f"- {s['key']}: {s['holds']}" for s in onto["sections"])
+
+
+async def extract(judge: Judge, onto: dict, text: str, side: str) -> list[dict]:
+    """The facts of one document, filed under the ontology's sections, with ids S1.. or M1.."""
+    rule = ("Each fact is one checkable statement. Give the interview question numbers it comes from. "
+            "Mark key=true if a caseworker deciding the claim would need it, false for minor detail."
+            if side == "source" else
+            "Each fact is one checkable statement made by the summary. Ignore '[AIR Question n]' citations "
+            "and 'Potential Review' notes. Set key=true and questions to the cited numbers, if any.")
+    prompt = (f"File every fact in this {side} under one of these sections (use the key):\n"
+              f"{_sections_text(onto)}\nSkip facts that fit no section. {rule}\n\n{side.upper()}:\n{text}")
+    keys = {s["key"] for s in onto["sections"]}
+    facts = [f for f in (await judge.ask(prompt, "facts", FACTS))["facts"] if f["section"] in keys]
+    prefix = "S" if side == "source" else "M"
+    return [dict(f, id=f"{prefix}{i}") for i, f in enumerate(facts, 1)]
+
+
+async def compare(judge: Judge, section: dict, source: list[dict], summary: list[dict]) -> dict:
+    if not summary:
+        return {"summary_facts": [], "covered_source_ids": []}
+    show = lambda fs: "\n".join(f"[{f['id']}] {f['fact']}" + (f" (Q{', Q'.join(map(str, f['questions']))})"
+                                                               if f.get("questions") else "") for f in fs)
+    prompt = (f"Section: {section['key']} ({section['holds']}).\n"
+              "Label each SUMMARY fact against the SOURCE facts: supported (a source fact states it), "
+              "contradicted (a source fact states otherwise), unsupported (no source fact states it). "
+              "Give the source ids you relied on and a short note. Then list the source ids whose content "
+              "the summary states correctly.\n\n"
+              f"SOURCE FACTS:\n{show(source) or '(none)'}\n\nSUMMARY FACTS:\n{show(summary)}")
+    return await judge.ask(prompt, "verdicts", VERDICTS)
+
+
+def _ratio(a: int, b: int) -> float | None:
+    return round(a / b, 3) if b else None
+
+
+def score(source: list[dict], summary: list[dict], labels: dict[str, str], covered: set[str]) -> dict:
+    counts = {k: sum(labels.get(f["id"]) == k for f in summary) for k in LABELS}
+    key_src = [f for f in source if f["key"]]
+    hit = sum(f["id"] in covered for f in key_src)
+    return {"summary_facts": len(summary), **counts, "key_source_facts": len(key_src), "key_facts_covered": hit,
+            "faithfulness": _ratio(counts["supported"], len(summary)), "coverage": _ratio(hit, len(key_src))}
+
+
+async def evaluate(source_text: str, summary_text: str, judge: Judge, onto: dict) -> dict:
+    src, summ = await asyncio.gather(extract(judge, onto, source_text, "source"),
+                                     extract(judge, onto, summary_text, "summary"))
+    scope = [s for s in onto["sections"] if s.get("in_scope", True)]
+    by = lambda fs, k: [f for f in fs if f["section"] == k]
+    results = await asyncio.gather(*(compare(judge, s, by(src, s["key"]), by(summ, s["key"])) for s in scope))
+    labels, notes, covered = {}, {}, set()
+    for r in results:
+        covered |= set(r["covered_source_ids"])
+        for v in r["summary_facts"]:
+            labels[v["id"]], notes[v["id"]] = v["label"], (v["note"], v["source_ids"])
+    keys = {s["key"] for s in scope}
+    src, summ = [f for f in src if f["section"] in keys], [f for f in summ if f["section"] in keys]
+    for f in summ:
+        f["label"], (f["note"], f["source_ids"]) = labels.get(f["id"], "unjudged"), notes.get(f["id"], ("", []))
+    for f in src:
+        f["covered"] = f["id"] in covered
+    return {"overall": score(src, summ, labels, covered),
+            "sections": {s["key"]: score(by(src, s["key"]), by(summ, s["key"]), labels, covered) for s in scope},
+            "skipped_sections": [s["key"] for s in onto["sections"] if not s.get("in_scope", True)],
+            "summary_facts": summ, "source_facts": src}
+
+
+def _pct(x) -> str:
+    return "n/a" if x is None else f"{x:.0%}"
+
+
+def render_html(r: dict, title: str) -> str:
+    e = html.escape
+    rows = "".join(f"<tr><td>{e(k)}</td><td>{_pct(s['faithfulness'])}</td><td>{_pct(s['coverage'])}</td>"
+                   f"<td>{s['contradicted']}</td><td>{s['unsupported']}</td></tr>" for k, s in r["sections"].items())
+    bad = "".join(f"<li><b>{e(f['label'])}</b> [{e(f['section'])}] {e(f['fact'])} <i>{e(f['note'])}</i></li>"
+                  for f in r["summary_facts"] if f["label"] != "supported")
+    missed = "".join(f"<li>[{e(f['section'])}] {e(f['fact'])} (Q{', Q'.join(map(str, f['questions']))})</li>"
+                     for f in r["source_facts"] if f["key"] and not f["covered"])
+    o = r["overall"]
+    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{e(title)}</title></head><body>"
+            f"<h1>Experimental ontology check: {e(title)}</h1>"
+            f"<p>Faithfulness {_pct(o['faithfulness'])} · Coverage {_pct(o['coverage'])} · "
+            f"Contradictions {o['contradicted']} · Unsupported {o['unsupported']}</p>"
+            "<table border='1' cellpadding='4'><tr><th>Section</th><th>Faithfulness</th><th>Coverage</th>"
+            f"<th>Contradicted</th><th>Unsupported</th></tr>{rows}</table>"
+            f"<h2>Summary facts not supported</h2><ul>{bad or '<li>None</li>'}</ul>"
+            f"<h2>Key source facts the summary leaves out</h2><ul>{missed or '<li>None</li>'}</ul></body></html>")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("source"), p.add_argument("summary")
+    p.add_argument("--model", default=os.getenv("OPENAI_DEFAULT_MODEL"))
+    p.add_argument("--ontology", default=HERE / "ontology.json", type=Path)
+    p.add_argument("--out", default=Path("output"), type=Path)
+    a = p.parse_args()
+    if not a.model:
+        raise SystemExit("Set --model or OPENAI_DEFAULT_MODEL.")
+    onto = json.loads(a.ontology.read_text(encoding="utf-8"))
+    judge = Judge(a.model, effort=os.getenv("OPENAI_REASONING_EFFORT") or None)
+    read = lambda f: Path(f).read_text(encoding="utf-8-sig")
+    result = asyncio.run(evaluate(read(a.source), read(a.summary), judge, onto))
+    a.out.mkdir(parents=True, exist_ok=True)
+    stem = f"experimental_ontology_{Path(a.summary).stem}"
+    (a.out / f"{stem}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
+    (a.out / f"{stem}.html").write_text(render_html(result, Path(a.summary).name), encoding="utf-8")
+    o = result["overall"]
+    print(f"faithfulness {_pct(o['faithfulness'])}, coverage {_pct(o['coverage'])}, "
+          f"contradictions {o['contradicted']} -> {a.out / stem}.html")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,18 @@
+{
+  "name": "ACS summary ontology (experimental)",
+  "note": "The summary's own sections. Facts from the transcript and from the summary are filed under the same sections and compared section by section. Set in_scope to false to skip a section.",
+  "sections": [
+    {"key": "name_and_uan", "group": "Claimant details", "in_scope": true, "holds": "full name and UAN"},
+    {"key": "nationality", "group": "Claimant details", "in_scope": true, "holds": "country of nationality"},
+    {"key": "age", "group": "Claimant details", "in_scope": true, "holds": "age or date of birth"},
+    {"key": "interview", "group": "Claimant details", "in_scope": true, "holds": "interview date, whether it ended early and why"},
+    {"key": "medical_conditions", "group": "Claimant details", "in_scope": true, "holds": "mental or physical conditions, medication"},
+    {"key": "basis_of_claim", "group": "Details of claim", "in_scope": true, "holds": "why asylum is claimed: each reason, who is feared"},
+    {"key": "current_fear_of_harm", "group": "Details of claim", "in_scope": true, "holds": "who is feared now and what harm is feared"},
+    {"key": "background", "group": "Details of claim", "in_scope": true, "holds": "what happened: events, dates, places, people involved"},
+    {"key": "internal_relocation", "group": "Details of claim", "in_scope": true, "holds": "whether the applicant could live safely elsewhere in the country, and protection from the authorities"},
+    {"key": "future_fear", "group": "Details of claim", "in_scope": true, "holds": "what the applicant fears if returned"},
+    {"key": "partner_and_children", "group": "Supporting lists", "in_scope": true, "holds": "partner or children in the UK: name, relationship, UK status, nationality"},
+    {"key": "documentation", "group": "Supporting lists", "in_scope": true, "holds": "documents held or submitted and their relevance, including a passport only if the transcript mentions one"}
+  ]
+}
