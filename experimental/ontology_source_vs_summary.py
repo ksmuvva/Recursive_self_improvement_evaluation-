@@ -134,24 +134,62 @@ def _pct(x) -> str:
     return "n/a" if x is None else f"{x:.0%}"
 
 
+try:  # the same look as the agent's other reports (falls back to plain HTML outside the repo)
+    import sys
+    sys.path.insert(0, str(HERE.parent / "src"))
+    from rsi_eval.citation_consistency import PAGE_CSS
+    from rsi_eval.semantic_judgment import SEMANTIC_CSS
+except ImportError:
+    PAGE_CSS = SEMANTIC_CSS = ""
+
+LEVEL = {"supported": "good", "contradicted": "poor", "unsupported": "poor", "unjudged": "fair"}
+
+
+def _level(x) -> str:
+    return "fair" if x is None else "good" if x >= 0.9 else "fair" if x >= 0.7 else "poor"
+
+
 def render_html(r: dict, title: str) -> str:
-    e = html.escape
-    rows = "".join(f"<tr><td>{e(k)}</td><td>{_pct(s['faithfulness'])}</td><td>{_pct(s['coverage'])}</td>"
-                   f"<td>{s['contradicted']}</td><td>{s['unsupported']}</td></tr>" for k, s in r["sections"].items())
-    bad = "".join(f"<li><b>{e(f['label'])}</b> [{e(f['section'])}] {e(f['fact'])} <i>{e(f['note'])}</i></li>"
-                  for f in r["summary_facts"] if f["label"] != "supported")
-    missed = "".join(f"<li>[{e(f['section'])}] {e(f['fact'])} (Q{', Q'.join(map(str, f['questions']))})</li>"
+    e, o = html.escape, r["overall"]
+    q = lambda f: ", ".join(f"Q{n}" for n in f.get("questions", []))
+    tile = lambda label, val, lev: f'<div class="{lev}"><b>{val}</b>{label}</div>'
+    tiles = (tile("Faithfulness", _pct(o["faithfulness"]), _level(o["faithfulness"]))
+             + tile("Coverage of key facts", _pct(o["coverage"]), _level(o["coverage"]))
+             + tile("Contradicted", o["contradicted"], "poor" if o["contradicted"] else "good")
+             + tile("Unsupported", o["unsupported"], "poor" if o["unsupported"] else "good"))
+    rows = "".join(f'<tr><th class="row">{e(k)}</th><td class="{_level(s["faithfulness"])}">{_pct(s["faithfulness"])}'
+                   f'</td><td class="{_level(s["coverage"])}">{_pct(s["coverage"])}</td><td>{s["supported"]}/'
+                   f'{s["summary_facts"]}</td><td>{s["key_facts_covered"]}/{s["key_source_facts"]}</td>'
+                   f'<td class="{"poor" if s["contradicted"] else ""}">{s["contradicted"]}</td>'
+                   f'<td class="{"poor" if s["unsupported"] else ""}">{s["unsupported"]}</td></tr>'
+                   for k, s in r["sections"].items())
+    facts = "".join(f'<tr><td class="n">{e(f["id"])}</td><td>{e(f["section"])}</td><td>{e(f["fact"])}</td>'
+                    f'<td class="res {LEVEL.get(f["label"], "fair")}">{e(f["label"])}'
+                    + (f'<span class="near">{e(f["note"])}</span>' if f["note"] else "") + "</td></tr>"
+                    for f in r["summary_facts"])
+    missed = "".join(f'<tr><td>{e(f["section"])}</td><td>{e(f["fact"])}</td><td class="num">{q(f)}</td></tr>'
                      for f in r["source_facts"] if f["key"] and not f["covered"])
-    o = r["overall"]
-    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{e(title)}</title></head><body>"
+    errors = "".join(f'<p class="poor">Not judged: {e(x)}</p>' for x in r.get("errors", []))
+    skipped = f'<p class="muted">Skipped sections: {e(", ".join(r["skipped_sections"]))}</p>' if r.get(
+        "skipped_sections") else ""
+    return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
+            f"<title>Experimental ontology check: {e(title)}</title><style>{PAGE_CSS}{SEMANTIC_CSS}"
+            ".summary{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.summary div{border:1px solid #d0d7de;"
+            "border-radius:6px;padding:8px 14px}.summary b{display:block;font-size:20px}</style></head><body><main>"
             f"<h1>Experimental ontology check: {e(title)}</h1>"
-            f"<p>Faithfulness {_pct(o['faithfulness'])} · Coverage {_pct(o['coverage'])} · "
-            f"Contradictions {o['contradicted']} · Unsupported {o['unsupported']}</p>"
-            + "".join(f"<p><b>Not judged:</b> {e(x)}</p>" for x in r.get("errors", [])) +
-            "<table border='1' cellpadding='4'><tr><th>Section</th><th>Faithfulness</th><th>Coverage</th>"
-            f"<th>Contradicted</th><th>Unsupported</th></tr>{rows}</table>"
-            f"<h2>Summary facts not supported</h2><ul>{bad or '<li>None</li>'}</ul>"
-            f"<h2>Key source facts the summary leaves out</h2><ul>{missed or '<li>None</li>'}</ul></body></html>")
+            '<p class="muted">Facts from the source and the summary are filed under the summary\'s sections and '
+            "compared section by section. Faithfulness = supported summary facts / all summary facts. Coverage = "
+            "key source facts the summary states / all key source facts. Separate from the main evaluation; "
+            f'no 1-5 score.</p><div class="summary">{tiles}</div>{errors}{skipped}'
+            '<div class="card"><h2>By section</h2><table class="sim"><thead><tr><th>Section</th><th>Faithfulness'
+            "</th><th>Coverage</th><th>Supported</th><th>Key facts covered</th><th>Contradicted</th>"
+            f"<th>Unsupported</th></tr></thead><tbody>{rows}</tbody></table></div>"
+            '<div class="card"><h2>Summary facts and verdicts</h2><table class="sent"><thead><tr><th class="n">#'
+            f"</th><th>Section</th><th>Summary fact</th><th>Verdict</th></tr></thead><tbody>{facts}</tbody>"
+            '</table></div><div class="card"><h2>Key source facts the summary leaves out</h2>'
+            + (f'<table class="sent"><thead><tr><th>Section</th><th>Source fact</th><th>Questions</th></tr></thead>'
+               f"<tbody>{missed}</tbody></table>" if missed else '<p class="good">None</p>')
+            + "</div></main></body></html>\n")
 
 
 def main() -> None:

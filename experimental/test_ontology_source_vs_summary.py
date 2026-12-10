@@ -82,7 +82,8 @@ def test_left_out_key_fact_lowers_coverage_and_is_listed_with_its_question():
                 {"background": v(("M1", "supported", ""), covered=["S1"])})
     r = run(fake)
     assert r["overall"]["coverage"] == 0.5
-    assert "Lived in Libya (Q25)" in m.render_html(r, "t")
+    page = m.render_html(r, "t")
+    assert "Lived in Libya" in page and "Q25" in page
 
 
 def test_minor_facts_and_unknown_ids_do_not_count_towards_coverage():
