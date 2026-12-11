@@ -369,7 +369,8 @@ def render_page(reports: list[FaithReport]) -> str:
             f'<div class="card"><h2>{_e(r.run)}: {_e(r.summary_file)}</h2><div class="overall">'
             f'<div class="figure {level}">{"n/a" if r.score is None else f"{r.score:.2f}"}</div>'
             f'<div class="words"><b>Faithfulness to the source</b>{_e(counts)}</div></div>{errors}'
-            '<table class="sent"><thead><tr><th class="n">#</th><th>Summary sentence</th><th>Verdict</th>'
+            + "".join(f'<p class="muted"><b>{_e(n)}:</b> {_e(t)}</p>' for n, t in COSINE_LINES)
+            + '<table class="sent"><thead><tr><th class="n">#</th><th>Summary sentence</th><th>Verdict</th>'
             "<th>Source evidence (or closest passage)</th><th>Cosine (match strength)</th></tr></thead>"
             f"<tbody>{rows}</tbody></table></div>")
     return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
@@ -516,15 +517,19 @@ LEGEND_STEPS = (
                   "(0 to 1), so we multiply by 4 and add 1 because the SME scale starts at 1. Example: "
                   "1 + 4 × 0.85 = 4.4. So 0 → 1, 0.5 → 3, 1 → 5."),
 )
+COSINE_LINES = (
+    ("Cosine similarity", "The first number: how close in meaning the summary sentence is to the nearest source "
+                          "passage, from 0 to 1. It only finds passages for the judge and never counts in the score."),
+    ("Match strength", "The number in brackets: the same cosine rescaled for this source, where 0 = no closer than "
+                       "two unrelated sentences (which often score 0.7 to 0.8) and 1 = identical."),
+)
 LEGEND_COLUMNS = (
     ("Verdict colours", "Green = supported. Amber = partly supported, or not judged. Red = contradicted, or not "
                         "in the source."),
     ("Rating colours", "Green = Good, amber = Fair, red = Poor (bands in the table below)."),
     ("Source evidence", "The source passages (P = passage number) the judge relied on. For a sentence not in the "
                         "source, the closest passage found, so you can see what was nearest."),
-    ("Cosine (match strength)", "How close the nearest source sentence is. Raw cosine runs high, often 0.7 to 0.8 "
-                                "even for unrelated sentences, so match strength rescales it for this source: "
-                                "0 = no closer than an unrelated sentence, 1 = identical. A clue, not a score."),
+    *COSINE_LINES,
 )
 LEGEND_NOTE = ("A score of 0.80 means about 80% of the content holds up. Partly = 0.5 and the rating bands are "
                "starting values, not yet calibrated against human scores.")

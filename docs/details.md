@@ -31,7 +31,7 @@ the shell wins over the file. The settings it uses:
 | `OPENAI_EMBEDDING_MODEL` | Embedding model for tool four, semantic judgment, e.g. `text-embedding-3-small`. **Not set = semantic judgment does not run.** That is not an error: the CLI prints one line saying it was skipped, and the Word, Markdown and JSON reports say it did not run. There is no default model. |
 | `OPENAI_DEFAULT_MODEL` | The agent's model when `--model` is not given (Agents SDK setting) |
 
-Reports are written to `output/` as Word (.docx), JSON and Markdown. Each Word report is built from the page its renderer makes (`docx_report.py` turns it into tables, headings and the good / fair / poor colours); no HTML files are written.
+Reports are written to `output/` as Word (.docx), HTML, JSON and Markdown. Each Word report is built from the page its renderer makes (`docx_report.py` turns it into tables, headings and the good / fair / poor colours), and that page is saved beside it as an .html file of the same name.
 
 | Option | What it does |
 | --- | --- |

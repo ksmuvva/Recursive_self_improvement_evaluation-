@@ -160,7 +160,9 @@ class _Writer(HTMLParser):
 
 
 def html_to_docx(html: str, path: Path) -> Path:
-    """Write ``html`` (a report page) to ``path`` as a Word document; returns the path."""
+    """Write ``html`` (a report page) to ``path`` as a Word document, and the page itself beside it as .html.
+
+    Returns the Word path."""
     doc = Document()
     doc.styles["Normal"].font.name = "Calibri"
     doc.styles["Normal"].font.size = Pt(10)
@@ -170,4 +172,5 @@ def html_to_docx(html: str, path: Path) -> Path:
     path = Path(path).with_suffix(".docx")
     path.parent.mkdir(parents=True, exist_ok=True)
     doc.save(str(path))
+    path.with_suffix(".html").write_text(html, encoding="utf-8")
     return path

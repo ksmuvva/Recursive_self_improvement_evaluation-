@@ -324,7 +324,7 @@ async def test_grounding_errors_and_the_glance_table_reach_every_report():
     page, md = glance_html(None, [rep]), "\n".join(glance_markdown(None, [rep]))
     for text in (page, md, render_page([rep])):
         assert "At a glance" in text and "How to read these scores" in text
-        assert "step by step" in text and "match strength" in text
+        assert "step by step" in text and "Match strength" in text
         assert "50% (High): 1 contradicted, 1 not in source" in text
         assert "1 + 4 × 0.38 = 2.5 / 5" in text  # the SME-scale score, with its working
         assert "SME scale" in text
@@ -374,3 +374,10 @@ def test_the_ai_disclaimer_is_skipped():
                  "screening interview, asylum interview, CID, Atlas, HOPS and CRS."):
         assert is_template_line(line), line
     assert not is_template_line("Some information about his brother was given at Q12.")
+
+
+def test_every_word_report_has_an_html_copy(tmp_path):
+    from rsi_eval.docx_report import html_to_docx
+    page = "<html><body><h1>Report</h1><p>Match strength</p></body></html>"
+    path = html_to_docx(page, tmp_path / "report.docx")
+    assert path.is_file() and path.with_suffix(".html").read_text(encoding="utf-8") == page
