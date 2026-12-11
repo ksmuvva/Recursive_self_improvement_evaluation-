@@ -214,9 +214,9 @@ def user_input_pairs() -> list[tuple[Path, Path]]:
     return [(src.path, summary_dir / rel) for src in inv.sources for rel in inv.suggested_pairs.get(src.rel, [])]
 
 
-def run_one(source: Path, summary: Path, judge: Judge, onto: dict, out: Path) -> None:
+async def run_one(source: Path, summary: Path, judge: Judge, onto: dict, out: Path) -> None:
     read = lambda f: Path(f).read_text(encoding="utf-8-sig")
-    result = asyncio.run(evaluate(read(source), read(summary), judge, onto))
+    result = await evaluate(read(source), read(summary), judge, onto)
     out.mkdir(parents=True, exist_ok=True)
     stem = f"experimental_ontology_{Path(summary).stem}"
     (out / f"{stem}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -250,8 +250,13 @@ def main() -> None:
         pairs = user_input_pairs()
         if not pairs:
             raise SystemExit("No summary in User_input/summaries is paired with a source in User_input/Source.")
+    asyncio.run(run_all(pairs, judge, onto, a.out))
+
+
+async def run_all(pairs, judge: Judge, onto: dict, out: Path) -> None:
+    """Every pair in one event loop: the client's connections belong to the loop they were opened in."""
     for source, summary in pairs:
-        run_one(source, summary, judge, onto, a.out)
+        await run_one(source, summary, judge, onto, out)
 
 
 if __name__ == "__main__":

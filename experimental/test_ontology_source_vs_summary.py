@@ -208,3 +208,31 @@ def test_one_file_alone_is_refused(monkeypatch):
         assert "both" in str(e)
     else:
         raise AssertionError("expected SystemExit")
+
+
+class LoopBound(Fake):
+    """Like the real client: its connections belong to the event loop of its first call."""
+
+    loop = None
+
+    async def create(self, *args, **kwargs):
+        here = asyncio.get_running_loop()
+        self.loop = self.loop or here
+        if here is not self.loop:
+            raise RuntimeError("Event loop is closed")
+        return await super().create(*args, **kwargs)
+
+
+def test_every_pair_in_user_input_gets_its_report(tmp_path, monkeypatch):
+    for name in ("src.json", "run1.json", "run2.json", "run3.json"):
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+    pairs = [(tmp_path / "src.json", tmp_path / f"run{n}.json") for n in (1, 2, 3)]
+    fake = LoopBound([fact("age", "28")], [fact("age", "28")], {"age": v(("M1", "supported", ""), covered=["S1"])})
+    real = m.Judge
+    monkeypatch.setattr(m, "Judge", lambda model, effort=None: real(model, client=fake))
+    monkeypatch.setattr(m, "user_input_pairs", lambda: pairs)
+    monkeypatch.setattr(m.os, "chdir", lambda p: None)
+    monkeypatch.setattr(sys, "argv", ["x", "--model", "fake", "--out", str(tmp_path / "out")])
+    m.main()
+    for n in (1, 2, 3):
+        assert (tmp_path / "out" / f"experimental_ontology_run{n}.docx").is_file()

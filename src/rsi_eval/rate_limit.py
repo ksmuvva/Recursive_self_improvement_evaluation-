@@ -16,7 +16,12 @@ requests away ("The system is currently experiencing high demand ... exceeds the
 maximum usage size allowed during peak load"). That is not about your own token
 rate, and it can come on the very first turn. It also clears by itself, but more
 slowly, so the waits are longer: 30 seconds, then 60, then 120 at a time, six times
-at most (about ten minutes in all). No other error is retried here.
+at most (about ten minutes in all).
+
+Under the same load Azure sometimes takes a request and then never answers it: the
+client gives up after its read timeout ("Request timed out"), or the connection
+drops. No answer arrived, so sending the turn again does nothing twice; it gets the
+same waits as a busy reply. No other error is retried here.
 """
 
 from __future__ import annotations
@@ -72,12 +77,16 @@ def rate_limit_retry(notify: Callable[[str], None] | None = None) -> ModelRetryS
             busy, why = False, "the model's rate limit was reached"
         elif is_busy(error.message):
             busy, why = True, "the model service is busy (high demand)"
+        elif error.is_timeout:
+            busy, why = True, "the model service did not answer in time"
+        elif error.is_network_error and not error.is_abort:
+            busy, why = True, "the connection to the model service dropped"
         else:
             return False
         delay = wait_before(context.attempt, error.retry_after, busy=busy)
         if notify is not None:
             notify(f"{why}: waiting {delay:.0f}s, then trying again "
                    f"(try {context.attempt} of {context.max_retries})")
-        return RetryDecision(retry=True, delay=delay, reason="busy" if busy else "rate limit")
+        return RetryDecision(retry=True, delay=delay, reason=why)
 
     return ModelRetrySettings(max_retries=MAX_TRIES, policy=policy)

@@ -8,7 +8,8 @@ import io
 from types import SimpleNamespace
 
 import pytest
-from openai import APIError
+import httpx2 as httpx
+from openai import APIConnectionError, APIError, APITimeoutError
 from openai.types.responses import Response, ResponseCreatedEvent
 from reports import good_report
 from test_agent_run import ScriptedModel, submit, use_model
@@ -153,3 +154,34 @@ async def test_a_busy_spell_that_does_not_end_stops_the_run_after_six_tries(
         await _run(sample_dirs, tmp_path, monkeypatch, model)
     assert waits == [30.0, 60.0, 120.0, 120.0, 120.0, 120.0]  # about ten minutes in all, then it stops
     assert model.asked == 7
+
+
+# --- No answer at all (read timeout, dropped connection): the same waits as busy ------
+
+
+def timed_out() -> APITimeoutError:
+    """What the OpenAI client raised when Azure took a turn and then sent nothing for ten minutes."""
+    return APITimeoutError(request=httpx.Request("POST", "https://example.test/openai/v1/responses"))
+
+
+def dropped() -> APIConnectionError:
+    return APIConnectionError(request=httpx.Request("POST", "https://example.test/openai/v1/responses"))
+
+
+@pytest.mark.parametrize("error, why", [(timed_out(), "the model service did not answer in time"),
+                                        (dropped(), "the connection to the model service dropped")])
+async def test_a_turn_with_no_answer_is_sent_again(error, why, sample_dirs, tmp_path, monkeypatch, waits):
+    model = FailingModel([submit(good_report())], failures=1, error=error)
+    out = io.StringIO()
+    outcome = await _run(sample_dirs, tmp_path, monkeypatch, model, Commentary(stream=out))
+    assert outcome.report_json.is_file() and model.asked == 2
+    assert waits == [30.0]
+    assert f"{why}: waiting 30s, then trying again (try 1 of 6)" in out.getvalue()
+
+
+async def test_a_model_that_never_answers_stops_the_run_after_six_tries(
+        sample_dirs, tmp_path, monkeypatch, waits):
+    model = FailingModel([submit(good_report())], failures=99, error=timed_out())
+    with pytest.raises(APITimeoutError):
+        await _run(sample_dirs, tmp_path, monkeypatch, model)
+    assert waits == [30.0, 60.0, 120.0, 120.0, 120.0, 120.0] and model.asked == 7
