@@ -352,7 +352,8 @@ def render_page(reports: list[FaithReport]) -> str:
               "typical cosine for sentences that do not match, often 0.7 to 0.8), 1 = identical.</p>"), glance_html(None, reports)]
     for r in reports:
         level = faith_band(r.score)[1]
-        counts = ", ".join(f"{WORDS[k]}: {n}" for k, n in r.counts.items() if n) + f". Grounding errors: {_errors_text(r)}"
+        counts = (", ".join(f"{WORDS[k]}: {n}" for k, n in r.counts.items() if n) + f". Grounding errors: {_errors_text(r)}"
+                  f". SME scale (1–5): {_sme_text(r)}")
         if r.skipped:
             counts += f". Template lines not checked: {len(r.skipped)} ({'; '.join(r.skipped)})"
         rows = "".join(
@@ -384,6 +385,15 @@ def _score_text(r: FaithReport) -> str:
     return "n/a" if r.score is None else f"{r.score:.2f}"
 
 
+def sme_scale(score: float | None) -> float | None:
+    """The 0-1 score on the SMEs' 1-5 rating scale: 1 + 4 x score (0 -> 1, 0.5 -> 3, 1 -> 5)."""
+    return None if score is None else round(1 + 4 * score, 1)
+
+
+def _sme_text(r: FaithReport) -> str:
+    return "n/a" if r.score is None else f"1 + 4 × {r.score:.2f} = {sme_scale(r.score):.1f} / 5"
+
+
 def markdown_section(reports: list[FaithReport]) -> list[str]:
     """Source faithfulness for the Markdown report: a score table, then every unfaithful sentence."""
     if not reports:
@@ -391,9 +401,9 @@ def markdown_section(reports: list[FaithReport]) -> list[str]:
     lines = ["## Source faithfulness", "",
              ("Every summary sentence checked against its source: retrieval by embeddings, verdict by the chat "
               f"model. Score: supported = 1, partly = {PARTLY_WEIGHT:g}, contradicted or not in source = 0."), "",
-             "| Source | Run | Score | Grounding errors | " + " | ".join(WORDS[k] for k in COLUMNS) + " |",
-             "|---" * (4 + len(COLUMNS)) + "|"]
-    lines += [f"| {r.source_file} | {r.run} | **{_score_text(r)}** | {_pct(r.grounding_error_rate)} | "
+             "| Source | Run | Score | SME scale (1–5) | Grounding errors | " + " | ".join(WORDS[k] for k in COLUMNS) + " |",
+             "|---" * (5 + len(COLUMNS)) + "|"]
+    lines += [f"| {r.source_file} | {r.run} | **{_score_text(r)}** | {_sme_text(r)} | {_pct(r.grounding_error_rate)} | "
               + " | ".join(str(r.counts.get(k, 0)) for k in COLUMNS) + " |" for r in reports]
     lines.append("")
     for r in reports:
@@ -417,7 +427,7 @@ def html_section(reports: list[FaithReport]) -> str:
     head = "".join(f'<th class="{LEVEL[k]}">{_e(WORDS[k])}</th>' for k in COLUMNS)
     rows = "".join(
         f'<tr><th class="row">{_e(r.source_file)}</th><td>{_e(r.run)}</td><td><b>{_score_text(r)}</b></td>'
-        f'<td class="{error_band(r.grounding_error_rate)[1]}">{_pct(r.grounding_error_rate)}</td>'
+        f'<td>{_e(_sme_text(r))}</td><td class="{error_band(r.grounding_error_rate)[1]}">{_pct(r.grounding_error_rate)}</td>'
         + "".join(f"<td>{r.counts.get(k, 0)}</td>" for k in COLUMNS)
         + (f'<td><a href="{_e(r.page)}">{_e(r.page)}</a></td>' if r.page else "<td></td>") + "</tr>"
         for r in reports)
@@ -425,7 +435,7 @@ def html_section(reports: list[FaithReport]) -> str:
            ('<p class="muted">Every summary sentence checked against its source: retrieval by embeddings, '
             f"verdict by the chat model. Score: supported = 1, partly = {PARTLY_WEIGHT:g}, contradicted or not in "
             "source = 0.</p>"), f"<style>{SEMANTIC_CSS}</style>",
-           (f'<table class="sim"><thead><tr><th>Source</th><th>Run</th><th>Score</th><th>Grounding errors</th>'
+           (f'<table class="sim"><thead><tr><th>Source</th><th>Run</th><th>Score</th><th>SME scale (1–5)</th><th>Grounding errors</th>'
             f'{head}<th>Page</th></tr>'
             f"</thead><tbody>{rows}</tbody></table>")]
     for r in reports:
@@ -463,15 +473,15 @@ def _errors_text(r: FaithReport) -> str:
 
 
 def glance_rows(semantic: list | None, faithfulness: list[FaithReport] | None) -> list[tuple]:
-    """(source, check, runs, score, rating, level, grounding errors) for each result, semantic first per source."""
+    """(source, check, runs, score, SME scale, rating, level, grounding errors) per result, semantic first."""
     rows = []
     for rep in semantic or []:
         for p in rep.pairs:
             rows.append((rep.source_file, "Semantic judgment (consistency)", f"{p.run_a} vs {p.run_b}",
-                         "n/a" if p.score is None else f"{p.score:.2f}", p.band, p.level, "—"))
+                         "n/a" if p.score is None else f"{p.score:.2f}", "—", p.band, p.level, "—"))
     for r in faithfulness or []:
         label, level = faith_band(r.score)
-        rows.append((r.source_file, "Source faithfulness (accuracy)", r.run, _score_text(r), label, level,
+        rows.append((r.source_file, "Source faithfulness (accuracy)", r.run, _score_text(r), _sme_text(r), label, level,
                      _errors_text(r)))
     return sorted(rows, key=lambda row: row[0])
 
@@ -500,6 +510,10 @@ LEGEND_STEPS = (
     ("Score", "Each verdict becomes points (1, 0.5, 0, 0) and the score is their average. Cosine is never part "
               "of the score. Semantic judgment works the same way, but compares two runs of the summariser "
               "with each other instead of with the source."),
+    ("SME scale", "To compare with the SMEs' 1 to 5 Consistency ratings, the faithfulness score is put on the "
+                  "same scale: 1 + 4 × score. The SME scale is 4 points wide (1 to 5) and our score 1 point wide "
+                  "(0 to 1), so we multiply by 4 and add 1 because the SME scale starts at 1. Example: "
+                  "1 + 4 × 0.85 = 4.4. So 0 → 1, 0.5 → 3, 1 → 5."),
 )
 LEGEND_COLUMNS = (
     ("Verdict colours", "Green = supported. Amber = partly supported, or not judged. Red = contradicted, or not "
@@ -521,13 +535,13 @@ def glance_html(semantic: list | None, faithfulness: list[FaithReport] | None) -
     if not rows:
         return ""
     body = "".join(f'<tr><th class="row">{_e(s)}</th><td>{_e(c)}</td><td>{_e(run)}</td><td><b>{_e(sc)}</b></td>'
-                   f'<td class="{_e(lev)}">{_e(lab)}</td><td>{_e(err)}</td></tr>'
-                   for s, c, run, sc, lab, lev, err in rows)
+                   f'<td>{_e(sme)}</td><td class="{_e(lev)}">{_e(lab)}</td><td>{_e(err)}</td></tr>'
+                   for s, c, run, sc, sme, lab, lev, err in rows)
     legend = "".join(f"<tr><th class=\"row\">{_e(n)}</th><td>{_e(q)}</td><td>{_e(how)}</td><td>{_e(b)}</td></tr>"
                      for n, q, how, b in LEGEND_ROWS)
     return (f"<style>{SEMANTIC_CSS}</style><h2>At a glance</h2>"
             '<table class="sim"><thead><tr><th>Source</th><th>Check</th><th>Run(s)</th><th>Score</th>'
-            f"<th>Rating</th><th>Grounding errors</th></tr></thead><tbody>{body}</tbody></table>"
+            f"<th>SME scale (1–5)</th><th>Rating</th><th>Grounding errors</th></tr></thead><tbody>{body}</tbody></table>"
             '<h3>What happens, step by step</h3><ol class="inshort">'
             + "".join(f"<li><b>{_e(n)}:</b> {_e(t)}</li>" for n, t in LEGEND_STEPS) + "</ol>"
             '<h3>Colours and columns</h3><ul class="inshort">'
@@ -543,9 +557,9 @@ def glance_markdown(semantic: list | None, faithfulness: list[FaithReport] | Non
     rows = glance_rows(semantic, faithfulness)
     if not rows:
         return []
-    lines = ["## At a glance", "", "| Source | Check | Run(s) | Score | Rating | Grounding errors |",
-             "|---|---|---|---|---|---|"]
-    lines += [f"| {s} | {c} | {run} | **{sc}** | {lab} | {err} |" for s, c, run, sc, lab, _, err in rows]
+    lines = ["## At a glance", "", "| Source | Check | Run(s) | Score | SME scale (1–5) | Rating | Grounding errors |",
+             "|---|---|---|---|---|---|---|"]
+    lines += [f"| {s} | {c} | {run} | **{sc}** | {sme} | {lab} | {err} |" for s, c, run, sc, sme, lab, _, err in rows]
     lines += ["", "**What happens, step by step**", ""]
     lines += [f"{i}. **{n}:** {t}" for i, (n, t) in enumerate(LEGEND_STEPS, 1)]
     lines += ["", "**Colours and columns**", ""] + [f"- **{n}:** {t}" for n, t in LEGEND_COLUMNS]

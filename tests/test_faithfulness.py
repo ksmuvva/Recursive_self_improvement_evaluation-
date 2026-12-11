@@ -14,7 +14,9 @@ from rsi_eval.faithfulness import (
     check_summary,
     is_template_line,
     match_strength,
+    markdown_section,
     render_page,
+    sme_scale,
     source_sentences,
     with_context,
 )
@@ -103,6 +105,11 @@ def test_match_strength_rescales_cosine_against_the_unrelated_baseline():
     assert match_strength(0.70, 0.75) == 0.0  # below what unrelated sentences score
     assert match_strength(1.0, 0.75) == 1.0
     assert match_strength(0.9, None) is None
+
+
+def test_sme_scale_puts_the_score_on_the_smes_1_to_5_ratings():
+    assert (sme_scale(0), sme_scale(0.5), sme_scale(0.85), sme_scale(1)) == (1.0, 3.0, 4.4, 5.0)
+    assert sme_scale(None) is None
 
 
 async def test_a_failed_judge_leaves_sentences_unjudged_and_unscored():
@@ -319,6 +326,9 @@ async def test_grounding_errors_and_the_glance_table_reach_every_report():
         assert "At a glance" in text and "How to read these scores" in text
         assert "step by step" in text and "match strength" in text
         assert "50% (High): 1 contradicted, 1 not in source" in text
+        assert "1 + 4 × 0.38 = 2.5 / 5" in text  # the SME-scale score, with its working
+        assert "SME scale" in text
+    assert "1 + 4 × 0.38 = 2.5 / 5" in "\n".join(markdown_section([rep]))
     assert glance_html(None, []) == "" and glance_markdown(None, []) == []
 
 
