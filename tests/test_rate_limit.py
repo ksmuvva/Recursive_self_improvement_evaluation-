@@ -15,10 +15,13 @@ from test_agent_run import ScriptedModel, submit, use_model
 
 from rsi_eval.agent import AgentOptions
 from rsi_eval.commentary import Commentary
-from rsi_eval.rate_limit import is_rate_limit, wait_before
+from rsi_eval.rate_limit import is_busy, is_rate_limit, wait_before
 from rsi_eval.runner import RunSettings, run_evaluation
 
 AZURE_MESSAGE = "Your requests to gpt-6.2-astra for gpt-6.2-astra in westeurope have exceeded token rate limit."
+AZURE_BUSY = ("The system is currently experiencing high demand and cannot process your request. Your request "
+              "exceeds the maximum usage size allowed during peak load. For improved capacity reliability, "
+              "consider switching to Provisioned Throughput.")
 
 
 def stream_error(message: str = AZURE_MESSAGE) -> APIError:
@@ -117,3 +120,36 @@ async def test_another_error_is_not_retried(sample_dirs, tmp_path, monkeypatch, 
     with pytest.raises(APIError, match="content management policy"):
         await _run(sample_dirs, tmp_path, monkeypatch, model)
     assert waits == [] and model.asked == 1
+
+
+# --- Azure busy (peak load): the same retry, with longer waits ------------------------
+
+
+def test_a_busy_reply_is_told_by_its_words_and_is_not_a_rate_limit():
+    assert is_busy(AZURE_BUSY) and not is_rate_limit(None, None, AZURE_BUSY)
+    assert not is_busy(AZURE_MESSAGE) and not is_busy("Internal server error") and not is_busy(None)
+
+
+def test_a_busy_wait_doubles_up_to_two_minutes():
+    assert [wait_before(n, busy=True) for n in range(1, 7)] == [30.0, 60.0, 120.0, 120.0, 120.0, 120.0]
+
+
+async def test_a_busy_reply_on_the_first_turn_makes_the_agent_wait_and_try_again(
+        sample_dirs, tmp_path, monkeypatch, waits):
+    model = FailingModel([submit(good_report())], failures=2, error=stream_error(AZURE_BUSY))
+    out = io.StringIO()
+    outcome = await _run(sample_dirs, tmp_path, monkeypatch, model, Commentary(stream=out))
+    assert outcome.report_json.is_file() and model.asked == 3
+    assert waits == [30.0, 60.0]
+    said = out.getvalue()
+    assert "the model service is busy (high demand): waiting 30s, then trying again (try 1 of 6)" in said
+    assert "the model service is busy (high demand): waiting 60s, then trying again (try 2 of 6)" in said
+
+
+async def test_a_busy_spell_that_does_not_end_stops_the_run_after_six_tries(
+        sample_dirs, tmp_path, monkeypatch, waits):
+    model = FailingModel([submit(good_report())], failures=99, error=stream_error(AZURE_BUSY))
+    with pytest.raises(APIError, match="high demand"):
+        await _run(sample_dirs, tmp_path, monkeypatch, model)
+    assert waits == [30.0, 60.0, 120.0, 120.0, 120.0, 120.0]  # about ten minutes in all, then it stops
+    assert model.asked == 7
