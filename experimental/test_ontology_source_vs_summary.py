@@ -236,3 +236,12 @@ def test_every_pair_in_user_input_gets_its_report(tmp_path, monkeypatch):
     m.main()
     for n in (1, 2, 3):
         assert (tmp_path / "out" / f"experimental_ontology_run{n}.docx").is_file()
+
+
+def test_report_shows_the_formulas_with_the_numbers():
+    fake = Fake([fact("age", "28"), fact("age", "born 1998")], [fact("age", "28")],
+                {"age": v(("M1", "supported", ""), covered=["S1"])})
+    page = m.render_html(run(fake), "t")
+    assert "How these are calculated" in page
+    assert "supported summary facts ÷ all summary facts = 1 ÷ 1 = 100%" in page
+    assert "key source facts the summary states ÷ all key source facts = 1 ÷ 2 = 50%" in page

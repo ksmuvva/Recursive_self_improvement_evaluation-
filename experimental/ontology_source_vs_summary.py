@@ -181,6 +181,16 @@ def render_html(r: dict, title: str) -> str:
                     for f in r["summary_facts"])
     missed = "".join(f'<tr><td>{e(f["section"])}</td><td>{e(f["fact"])}</td><td class="num">{q(f)}</td></tr>'
                      for f in r["source_facts"] if f["key"] and not f["covered"])
+    formulas = ('<div class="card"><h2>How these are calculated</h2><ul>'
+                f'<li><b>Faithfulness</b> = supported summary facts ÷ all summary facts = {o["supported"]} ÷ '
+                f'{o["summary_facts"]} = {_pct(o["faithfulness"])}</li>'
+                f'<li><b>Coverage</b> = key source facts the summary states ÷ all key source facts = '
+                f'{o["key_facts_covered"]} ÷ {o["key_source_facts"]} = {_pct(o["coverage"])}</li>'
+                f'<li><b>Contradicted</b> = summary facts the source says otherwise = {o["contradicted"]}</li>'
+                f'<li><b>Unsupported</b> = summary facts not found in the source = {o["unsupported"]}</li>'
+                "</ul><p class=\"muted\">Each section below uses the same formulas on its own facts. "
+                "Contradicted and unsupported are counts, not averaged, so one contradiction is never hidden. "
+                "A fact the model could not judge still counts in \"all summary facts\".</p></div>")
     errors = "".join(f'<p class="poor">Not judged: {e(x)}</p>' for x in r.get("errors", []))
     skipped = f'<p class="muted">Skipped sections: {e(", ".join(r["skipped_sections"]))}</p>' if r.get(
         "skipped_sections") else ""
@@ -192,7 +202,7 @@ def render_html(r: dict, title: str) -> str:
             '<p class="muted">Facts from the source and the summary are filed under the summary\'s sections and '
             "compared section by section. Faithfulness = supported summary facts / all summary facts. Coverage = "
             "key source facts the summary states / all key source facts. Separate from the main evaluation; "
-            f'no 1-5 score.</p><div class="summary">{tiles}</div>{errors}{skipped}'
+            f'no 1-5 score.</p><div class="summary">{tiles}</div>{formulas}{errors}{skipped}'
             '<div class="card"><h2>By section</h2><table class="sim"><thead><tr><th>Section</th><th>Faithfulness'
             "</th><th>Coverage</th><th>Supported</th><th>Key facts covered</th><th>Contradicted</th>"
             f"<th>Unsupported</th></tr></thead><tbody>{rows}</tbody></table></div>"
