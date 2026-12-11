@@ -13,7 +13,11 @@ score and writes its own report. Steps:
    faithfulness = supported / summary facts, coverage = covered key source facts /
    key source facts, and the number of contradictions. No 1-5 score.
 
-Run:  python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json
+Run:  python experimental/ontology_source_vs_summary.py              (every pair in User_input)
+      python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json   (one pair)
+With no files it does what process_summary does: PDFs in User_input/Source and
+User_input/summaries become JSON in User_input/json, and each summary is paired
+with its source. Settings come from the repo's .env.
 Model: --model, else OPENAI_DEFAULT_MODEL. Reports: output/experimental_ontology_<summary>.json/.docx
 """
 
@@ -140,8 +144,10 @@ try:  # the same look as the agent's other reports (falls back to plain HTML out
     from rsi_eval.citation_consistency import PAGE_CSS
     from rsi_eval.semantic_judgment import SEMANTIC_CSS
     from rsi_eval.docx_report import html_to_docx
+    from rsi_eval.env import load_env_file
 except ImportError:
     PAGE_CSS = SEMANTIC_CSS = ""
+    load_env_file = None
 
     def html_to_docx(page: str, path: Path) -> Path:  # outside the repo: no Word writer, keep the page
         path = Path(path).with_suffix(".html")
@@ -198,26 +204,54 @@ def render_html(r: dict, title: str) -> str:
             + "</div></main></body></html>\n")
 
 
+def user_input_pairs() -> list[tuple[Path, Path]]:
+    """(source, summary) for every summary in User_input, paired as process_summary pairs them."""
+    from rsi_eval.inventory import build_inventory
+    from rsi_eval.process import convert_inputs
+
+    source_dir, summary_dir = convert_inputs()
+    inv = build_inventory(source_dir, summary_dir)
+    return [(src.path, summary_dir / rel) for src in inv.sources for rel in inv.suggested_pairs.get(src.rel, [])]
+
+
+def run_one(source: Path, summary: Path, judge: Judge, onto: dict, out: Path) -> None:
+    read = lambda f: Path(f).read_text(encoding="utf-8-sig")
+    result = asyncio.run(evaluate(read(source), read(summary), judge, onto))
+    out.mkdir(parents=True, exist_ok=True)
+    stem = f"experimental_ontology_{Path(summary).stem}"
+    (out / f"{stem}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
+    html_to_docx(render_html(result, Path(summary).name), out / f"{stem}.docx")
+    o = result["overall"]
+    print(f"{Path(summary).name}: faithfulness {_pct(o['faithfulness'])}, coverage {_pct(o['coverage'])}, "
+          f"contradictions {o['contradicted']} -> {out / stem}.docx")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("source"), p.add_argument("summary")
-    p.add_argument("--model", default=os.getenv("OPENAI_DEFAULT_MODEL"))
+    p.add_argument("source", nargs="?", help="leave out both files to run every pair in User_input")
+    p.add_argument("summary", nargs="?")
+    p.add_argument("--model")
     p.add_argument("--ontology", default=HERE / "ontology.json", type=Path)
     p.add_argument("--out", default=Path("output"), type=Path)
     a = p.parse_args()
+    if bool(a.source) != bool(a.summary):
+        raise SystemExit("Give both SOURCE and SUMMARY, or neither to run everything in User_input.")
+    if load_env_file:
+        load_env_file(HERE.parent / ".env")  # the repo's .env; settings already in the shell win
+    a.model = a.model or os.getenv("OPENAI_DEFAULT_MODEL")
     if not a.model:
-        raise SystemExit("Set --model or OPENAI_DEFAULT_MODEL.")
+        raise SystemExit("Set --model or OPENAI_DEFAULT_MODEL (in .env).")
     onto = json.loads(a.ontology.read_text(encoding="utf-8"))
     judge = Judge(a.model, effort=os.getenv("OPENAI_REASONING_EFFORT") or None)
-    read = lambda f: Path(f).read_text(encoding="utf-8-sig")
-    result = asyncio.run(evaluate(read(a.source), read(a.summary), judge, onto))
-    a.out.mkdir(parents=True, exist_ok=True)
-    stem = f"experimental_ontology_{Path(a.summary).stem}"
-    (a.out / f"{stem}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
-    html_to_docx(render_html(result, Path(a.summary).name), a.out / f"{stem}.docx")
-    o = result["overall"]
-    print(f"faithfulness {_pct(o['faithfulness'])}, coverage {_pct(o['coverage'])}, "
-          f"contradictions {o['contradicted']} -> {a.out / stem}.docx")
+    if a.source:
+        pairs = [(Path(a.source), Path(a.summary))]
+    else:
+        os.chdir(HERE.parent)  # User_input and output/ are in the repo folder
+        pairs = user_input_pairs()
+        if not pairs:
+            raise SystemExit("No summary in User_input/summaries is paired with a source in User_input/Source.")
+    for source, summary in pairs:
+        run_one(source, summary, judge, onto, a.out)
 
 
 if __name__ == "__main__":

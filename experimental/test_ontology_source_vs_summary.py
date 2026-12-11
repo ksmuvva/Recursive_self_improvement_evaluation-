@@ -177,3 +177,34 @@ def test_command_line_writes_both_reports(tmp_path, monkeypatch):
     out = json.loads((tmp_path / "out" / "experimental_ontology_sum.json").read_text(encoding="utf-8"))
     assert out["overall"]["faithfulness"] == 1.0
     assert (tmp_path / "out" / "experimental_ontology_sum.docx").is_file()
+
+
+def test_with_no_files_it_pairs_everything_in_user_input(tmp_path, monkeypatch):
+    fixtures = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "interview"
+    for name, folder in (("Source", "sources"), ("summaries", "summaries")):
+        (tmp_path / "User_input" / name).mkdir(parents=True)
+        for f in (fixtures / folder).iterdir():
+            (tmp_path / "User_input" / name / f.name).write_bytes(f.read_bytes())
+    monkeypatch.chdir(tmp_path)
+    pairs = m.user_input_pairs()
+    assert [(s.name, t.name) for s, t in pairs] == [
+        ("Source-0000-1111-2222-3333.json", "Summary-0000-1111-2222-3333._run1.json")]
+    assert all("json" in s.parts for pair in pairs for s in pair)  # the converted copies are used
+
+    fake = Fake([fact("age", "28")], [fact("age", "28")], {"age": v(("M1", "supported", ""), covered=["S1"])})
+    real = m.Judge
+    monkeypatch.setattr(m, "Judge", lambda model, effort=None: real(model, client=fake))
+    monkeypatch.setattr(m.os, "chdir", lambda p: None)  # stay in tmp_path, not the repo
+    monkeypatch.setattr(sys, "argv", ["x", "--model", "fake", "--out", str(tmp_path / "out")])
+    m.main()
+    assert (tmp_path / "out" / "experimental_ontology_Summary-0000-1111-2222-3333._run1.docx").is_file()
+
+
+def test_one_file_alone_is_refused(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["x", "src.json", "--model", "fake"])
+    try:
+        m.main()
+    except SystemExit as e:
+        assert "both" in str(e)
+    else:
+        raise AssertionError("expected SystemExit")
