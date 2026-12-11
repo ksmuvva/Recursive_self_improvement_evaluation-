@@ -1,0 +1,43 @@
+HOW TO RUN THE ONTOLOGY CHECK (experimental)
+============================================
+
+Run every command from the repo folder (Recursive_self_improvement_evaluation-).
+
+1. Get the latest code
+   git pull
+   uv sync --extra dev
+
+2. Check your settings in .env (the tool reads it on its own)
+   OPENAI_API_KEY=...
+   OPENAI_DEFAULT_MODEL=...          (the GPT model that judges)
+   OPENAI_REASONING_EFFORT=...       (optional)
+
+3. Put your files in
+   User_input/Source      <- transcripts (PDF or JSON)
+   User_input/summaries   <- summaries   (PDF or JSON)
+
+4. Run it
+
+   Every summary against its source (PDFs are converted to JSON first):
+     uv run python experimental/ontology_source_vs_summary.py
+
+   One pair only:
+     uv run python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json
+
+   Options:
+     --model MODEL_NAME      use another model instead of OPENAI_DEFAULT_MODEL
+     --out FOLDER            write the reports somewhere else (default: output)
+
+5. Find the reports in output/
+   experimental_ontology_<summary name>.docx   <- Word report
+   experimental_ontology_<summary name>.json   <- the same results as data
+
+   Each report shows faithfulness, coverage of key facts, contradicted and
+   unsupported facts by section, and the key source facts the summary left out
+   (with question numbers).
+
+6. Run its tests (optional)
+   uv run python -m pytest experimental
+
+If the virtual environment is already active (.\.venv\Scripts\Activate.ps1),
+you can leave out "uv run".
