@@ -10,6 +10,7 @@ from rsi_eval.discovery import load_tools
 from rsi_eval.faithfulness import (
     SOURCE_SKIP,
     check_summary,
+    is_template_line,
     match_strength,
     render_page,
     source_sentences,
@@ -316,3 +317,22 @@ async def test_grounding_errors_and_the_glance_table_reach_every_report():
         assert "At a glance" in text and "How to read these scores" in text
         assert "50% (High): 1 contradicted, 1 not in source" in text
     assert glance_html(None, []) == "" and glance_markdown(None, []) == []
+
+
+def test_summary_template_lines_are_not_checked_but_real_short_facts_are():
+    for line in ("Basis of claim", "List of documentation 2", "This may warrant review.",
+                 "This may deserve further review.", "INTERNAL DOCUMENT OFFICIAL-SENSITIVE - PERSONAL DATA"):
+        assert is_template_line(line), line
+    for line in ("Claimed age 25", "Claimed nationality Pakistan", "Allison Daughter Received asylum Unknown",
+                 "Detail or stated relevance: Unknown and briefly note what was missing",
+                 "Potential Review: The transcript records the group as Boko Haram in one account."):
+        assert not is_template_line(line), line
+
+
+async def test_template_lines_are_listed_and_left_out_of_the_score():
+    summary = "Basis of claim\n\nThe applicant moved to Leeds in 2019. This may warrant review."
+    judge = ScriptedJudge({1: {"label": "supported", "evidence": [1], "note": ""}})
+    rep = await check_summary(SOURCE, "s.json", "Run1", summary, SOURCE_TEXT, KeywordEmbedder(), judge, top_k=1)
+    assert [c.sentence for c in rep.claims] == ["The applicant moved to Leeds in 2019."]
+    assert rep.skipped == ["Basis of claim", "This may warrant review."] and rep.score == 1.0
+    assert "Template lines not checked: 2" in render_page([rep])

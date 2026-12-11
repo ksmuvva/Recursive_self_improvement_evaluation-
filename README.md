@@ -109,7 +109,7 @@ uv run rsi-eval --source examples/sample/sources --summaries examples/sample/sum
 | `citation_precision` | Checks every citation in a summary against the parts of the source it cites. It reports precision, claim accuracy and each citation that is wrong, too wide or too narrow. |
 | `citation_consistency` | Compares the citations of all runs of one source with each other. It reports how often the runs cite the same evidence and writes the table as an HTML page. |
 | `semantic_judgment` | Compares all runs of one source with each other, sentence by sentence: is each sentence also in the other run, partly, or only in this one? The chat model gives the verdict and the embedding model gives the similarity. Ids and dates are compared word for word. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
-| `source_faithfulness` | Checks every summary sentence against the source itself: supported, partly supported, contradicted, or not in the source. The embedding model finds the 20 closest source sentences, the chat model reranks them to 5 and gives the verdict. Record-keeping lines (ids, dates, banners) are left out. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
+| `source_faithfulness` | Checks every summary sentence against the source itself: supported, partly supported, contradicted, or not in the source. The embedding model finds the 20 closest source sentences, the chat model reranks them to 5 and gives the verdict. Record-keeping lines in the source and template lines in the summary are left out; cosine is shown with a match strength and does not count towards the score. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
 | `write_html_report` | Writes a report as an HTML page with all the metric scores. Useful for a draft; it does not submit anything. |
 | `note` | Lets the agent write down a plan or a critique of its draft. Nothing is saved. |
 | `submit_evaluation` | Submits the finished report, which is checked against the real files. Any problems come back for the agent to fix and resubmit. |
@@ -142,5 +142,13 @@ So a score of **0.80** means about 80% of the content holds up. For example, 8 o
 | below 0.55 | **A lot of difference** | |
 
 The semantic judgment bands are set in `rubric/semantic_judgment.json`. The faithfulness colours are fixed in the code. The 0.5 for "partly" is a starting value; neither the weights nor the bands have been calibrated against human scores yet. Each report lists the sentences behind the score: for faithfulness, every unsupported sentence with the source evidence and what is wrong.
+
+**Source faithfulness: what counts and what does not.**
+
+- **The score comes only from the verdicts** above. Cosine similarity only finds candidate source sentences for the judge; it never counts towards the score.
+- **Cosine is shown with a match strength**, for example **0.84 (0.36)**. Raw cosine from the embedding model sits in a narrow high band, so even an invented sentence about the same applicant can score 0.84. Match strength rescales it against the source's own baseline (the average cosine of every summary sentence against every source sentence, saved as `cosine_baseline`): **0** means no closer than an unrelated sentence, **1** means identical.
+- **Summary template lines are not checked**, because there is nothing in them to find in the source: headings such as "Basis of claim" or "List of documentation 2", banners, and the fixed note "This may warrant review." They are listed in the report under "Template lines not checked" (`SUMMARY_SKIP` in `faithfulness.py`). Every other line is checked, including Potential Review sentences and short table rows such as "Claimed age 25".
+
+**Experimental: ontology check.** `experimental/ontology_source_vs_summary.py` is separate from the agent and changes no score above. It files the facts of the source and the summary under the summary's own sections, then reports faithfulness, coverage of key source facts and contradictions in its own report (`output/experimental_ontology_*.html`). Run it after the agent: `python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json`. Its tests: `python -m pytest experimental`.
 
 Design notes, the rubric and how to add tools or skills: [docs/details.md](docs/details.md).

@@ -48,6 +48,11 @@ SOURCE_SKIP = (r"^interview id\s*:", r"^interview date\s*:", r"^interview questi
                r"^(uan|unique application number)\s*:",
                r"^record scope\b", r"\bthis pdf includes\b", r"^empty source fields\b",  # the file's own scope note
                r":\s*not recorded\.?$")  # an empty field says nothing
+# Summary template text, not claims about the source: not checked, listed in the report instead.
+SUMMARY_SKIP = (r"^this may (warrant|deserve)( further)? review\.?$",
+                r"^(acs summary data|basis of claim|asylum transcript summary|details of the asylum claimant"
+                r"|partner/children in the uk|list of documentation \d*|name relationship uk status nationality)$",
+                r"^internal document\b.*official-sensitive")
 PARTLY_WEIGHT = 0.5
 JUDGE_BATCH = 40
 LABELS = ("supported", "partial", "contradicted", "not_found")
@@ -85,6 +90,7 @@ class FaithReport(BaseModel):
     judge_model: str = ""
     page: str | None = None
     errors: list[str] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list, description="Template lines not checked (headings, notes)")
 
     @property
     def unfaithful(self) -> list[Claim]:
@@ -242,6 +248,8 @@ async def check_summary(source_file: str, summary_file: str, run: str, summary_t
     rep = FaithReport(source_file=source_file, summary_file=summary_file, run=run,
                       model=getattr(embedder, "model", ""), judge_model=getattr(judge, "model", "") if judge else "")
     sentences = prepare_run(run, summary_file, summary_text, citation_pattern).sentences
+    rep.skipped = [s for s in sentences if is_template_line(s)]
+    sentences = [s for s in sentences if not is_template_line(s)]
     units = source_sentences(source_text, skip)
     if not sentences or not units:
         rep.errors.append("no sentences to check" if not sentences else "the source has no text")
@@ -294,6 +302,11 @@ async def check_summary(source_file: str, summary_file: str, run: str, summary_t
     return rep
 
 
+def is_template_line(line: str) -> bool:
+    """A heading or a fixed template note in the summary: nothing in it to find in the source."""
+    return any(re.search(p, line.strip(), re.I) for p in SUMMARY_SKIP)
+
+
 def match_strength(cos: float, baseline: float | None) -> float | None:
     """Cosine rescaled so the document's own unrelated pairs score 0 and an identical sentence 1."""
     if baseline is None or baseline >= 1:
@@ -319,6 +332,8 @@ def render_page(reports: list[FaithReport]) -> str:
     for r in reports:
         level = faith_band(r.score)[1]
         counts = ", ".join(f"{WORDS[k]}: {n}" for k, n in r.counts.items() if n) + f". Grounding errors: {_errors_text(r)}"
+        if r.skipped:
+            counts += f". Template lines not checked: {len(r.skipped)} ({'; '.join(r.skipped)})"
         rows = "".join(
             f'<tr><td class="n">{c.n}</td><td>{_e(c.sentence)}</td>'
             f'<td class="res {LEVEL[c.label]}">{_e(WORDS[c.label])}'
