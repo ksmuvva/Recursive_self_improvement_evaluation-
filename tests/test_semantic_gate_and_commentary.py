@@ -1,5 +1,6 @@
 """Semantic judgment runs only with an embedding model in .env, and the CLI narrates the agent's work."""
 
+from conftest import docx_text
 import io
 import json
 from pathlib import Path
@@ -97,7 +98,7 @@ async def test_without_an_embedding_model_semantic_judgment_is_skipped_cleanly(
     payload = json.loads(outcome.report_json.read_text())
     assert payload["semantic_judgment"] == []
     assert EMBEDDING_MODEL_ENV in payload["semantic_judgment_skipped"]
-    assert "Not run." in outcome.report_html.read_text()
+    assert "Not run." in docx_text(outcome.report_html)
     assert "**Not run.**" in outcome.report_md.read_text()
 
 
@@ -111,7 +112,7 @@ async def test_with_an_embedding_model_semantic_judgment_runs(mode, sample_dirs,
     assert payload["semantic_judgment_skipped"] is None
     assert payload["semantic_judgment"][0]["model"] == "fake-embedding"
     assert payload["semantic_judgment"][0]["judge_model"] == "fake-chat"  # the verdicts come from the chat model
-    assert "Not run." not in outcome.report_html.read_text()
+    assert "Not run." not in docx_text(outcome.report_html)
 
 
 async def test_with_the_model_set_the_self_check_still_asks_for_it(sample_dirs, tmp_path, monkeypatch):

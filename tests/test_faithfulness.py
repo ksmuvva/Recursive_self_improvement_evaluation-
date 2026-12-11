@@ -1,6 +1,7 @@
 """Tool five: source faithfulness. Each summary sentence against the source: retrieval by embeddings,
 verdict (supported / partial / contradicted / not_found) by the chat model."""
 
+from conftest import docx_text
 import json
 from pathlib import Path
 
@@ -120,7 +121,7 @@ async def test_tool_writes_the_page_and_returns_json(tmp_path):
     out = json.loads(await tool.on_invoke_tool(
         ToolContext(context=ctx, tool_name=tool.name, tool_call_id="1", tool_arguments=raw), raw))
     assert out["page"].startswith("output/source_faithfulness_Source-0000-1111-2222-3333_")
-    assert (tmp_path / out["page"]).read_text().startswith("<!DOCTYPE html>")
+    assert docx_text(tmp_path / out["page"])
     first = out["summaries"][0]
     assert first["unfaithful"][0]["verdict"] == "not_found"
     assert SOURCE in ctx.faithfulness_results and len(judge.calls) == 1
@@ -135,12 +136,12 @@ async def test_the_main_reports_include_the_faithfulness_section(sample_dirs):
     rep = await check_summary(SOURCE, "s.json", "Run1", "She has three children at school.", SOURCE_TEXT,
                               KeywordEmbedder(), ScriptedJudge({1: {"label": "contradicted", "evidence": [1],
                                                                    "note": "two, not three"}}))
-    rep.page = "source_faithfulness_x_run1.html"
+    rep.page = "source_faithfulness_x_run1.docx"
     ctx = EvalContext(inventory=build_inventory(*sample_dirs), faithfulness_results={SOURCE: [rep]})
     md = render_markdown(good_report(), ctx)
     assert "## Source faithfulness" in md and "| **0.00** |" in md and "two, not three" in md
     page = render_html(good_report(), faithfulness=[rep])
-    assert "<h2>Source faithfulness</h2>" in page and 'href="source_faithfulness_x_run1.html"' in page
+    assert "<h2>Source faithfulness</h2>" in page and 'href="source_faithfulness_x_run1.docx"' in page
 
 
 # --- the self-check asks for the tool, as it does for the other three -----------------------------
@@ -213,7 +214,7 @@ async def test_a_report_is_sent_back_until_the_tool_has_run_on_every_source(samp
     assert {r["judge_model"] for r in payload["source_faithfulness"]} == {"fake-chat"}
     assert payload["source_faithfulness_skipped"] is None
     assert "## Source faithfulness" in outcome.report_md.read_text()
-    assert "Not run." not in outcome.report_html.read_text()
+    assert "Not run." not in docx_text(outcome.report_html)
 
 
 async def test_without_an_embedding_model_the_tool_is_skipped_and_the_reports_say_so(
@@ -230,8 +231,8 @@ async def test_without_an_embedding_model_the_tool_is_skipped_and_the_reports_sa
     assert payload["source_faithfulness"] == []
     assert "OPENAI_EMBEDDING_MODEL" in payload["source_faithfulness_skipped"]
     assert "## Source faithfulness\n\n**Not run.** Source faithfulness did not run" in outcome.report_md.read_text()
-    page = outcome.report_html.read_text()
-    assert "<h2>Source faithfulness</h2>" in page and "Source faithfulness did not run" in page
+    page = docx_text(outcome.report_html)
+    assert "Source faithfulness" in page and "Source faithfulness did not run" in page
 
 
 async def test_chosen_on_its_own_it_uses_the_embedding_model_from_the_command_line(

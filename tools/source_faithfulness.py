@@ -6,7 +6,7 @@ with the source). The source is embedded sentence by sentence; the embedding mod
 retrieves the 20 closest source sentences for each summary sentence, the chat model
 reranks them down to 5, then reads each with one sentence either side and gives an NLI verdict: supported, partial,
 contradicted or not in the source. Needs OPENAI_EMBEDDING_MODEL, like semantic
-judgment. The page is written to ``output/source_faithfulness_<source>_<runs>.html``.
+judgment. The page is written to ``output/source_faithfulness_<source>_<runs>.docx``.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import os
 
 from agents import RunContextWrapper, function_tool
 
+from rsi_eval.docx_report import html_to_docx
 from rsi_eval.citation_consistency import page_name
 from rsi_eval.faithfulness import (
     SOURCE_SKIP,
@@ -78,7 +79,7 @@ async def source_faithfulness(ctx: RunContextWrapper[EvalContext], source_file: 
     if state.workspace_root is not None:
         out = state.workspace_root / "output"
         out.mkdir(parents=True, exist_ok=True)
-        (out / page).write_text(render_page(reports), encoding="utf-8")
+        html_to_docx(render_page(reports), out / page)
     state.faithfulness_results[source_file] = reports
     return json.dumps({
         "source_file": source_file,

@@ -6,7 +6,7 @@ runs are compared with each other only, never with the source. A model
 effort) lines the runs up statement by statement and judges each pair of
 citations by meaning. Code only numbers the lines, puts the exact text back,
 counts the verdicts and writes a spreadsheet-style HTML table named after the
-runs, e.g. ``output/citation_consistency_<source>_run1_run2.html``.
+runs, e.g. ``output/citation_consistency_<source>_run1_run2.docx``.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import json
 
 from agents import RunContextWrapper, function_tool
 
+from rsi_eval.docx_report import html_to_docx
 from rsi_eval.citation_consistency import (
     compare_runs,
     number_lines,
@@ -61,7 +62,7 @@ async def citation_consistency(ctx: RunContextWrapper[EvalContext], source_file:
     if state.workspace_root is not None:
         out = state.workspace_root / "output"
         out.mkdir(parents=True, exist_ok=True)
-        (out / report.page).write_text(render_page(report), encoding="utf-8")
+        html_to_docx(render_page(report), out / report.page)
     state.consistency_results[source_file] = report
     return json.dumps({
         "source_file": source_file,

@@ -28,10 +28,10 @@ the shell wins over the file. The settings it uses:
 | Variable | What it does |
 | --- | --- |
 | `OPENAI_API_KEY` | Your OpenAI key (required) |
-| `OPENAI_EMBEDDING_MODEL` | Embedding model for tool four, semantic judgment, e.g. `text-embedding-3-small`. **Not set = semantic judgment does not run.** That is not an error: the CLI prints one line saying it was skipped, and the HTML, Markdown and JSON reports say it did not run. There is no default model. |
+| `OPENAI_EMBEDDING_MODEL` | Embedding model for tool four, semantic judgment, e.g. `text-embedding-3-small`. **Not set = semantic judgment does not run.** That is not an error: the CLI prints one line saying it was skipped, and the Word, Markdown and JSON reports say it did not run. There is no default model. |
 | `OPENAI_DEFAULT_MODEL` | The agent's model when `--model` is not given (Agents SDK setting) |
 
-Reports are written to `output/` as HTML, JSON and Markdown.
+Reports are written to `output/` as Word (.docx), JSON and Markdown. Each Word report is built from the page its renderer makes (`docx_report.py` turns it into tables, headings and the good / fair / poor colours); no HTML files are written.
 
 | Option | What it does |
 | --- | --- |
@@ -341,7 +341,7 @@ to. The work is split:
    - **claim accuracy**: cited sentences whose citation is fully accurate.
 
 The results, with an observation for every citation that is not accurate, are
-in their own section of the JSON, Markdown and HTML reports. Citation precision
+in their own section of the JSON, Markdown and Word reports. Citation precision
 is reported next to the SME metrics, not as one of them. The self-check asks
 the agent to run the tool on every summary that has citations.
 
@@ -376,11 +376,11 @@ with the source**; tool two is the one that checks citations against the source.
    dropped silently), and counts **citation consistency**: consistent rows out
    of rows that are consistent, partly consistent or inconsistent.
 
-The result is a spreadsheet-style HTML table (column letters, row numbers, a
+The result is a spreadsheet-style table (column letters, row numbers, a
 sticky header; per run a text column and a citation column; then the verdict
 and the difference), written to
-`output/citation_consistency_<source>_run1_run2.html`, with as many runs in the
-name as there are. The same table is in the run's HTML report, and the Markdown
+`output/citation_consistency_<source>_run1_run2.docx`, with as many runs in the
+name as there are. The same table is in the run's Word report, and the Markdown
 and JSON reports list the rows that are not consistent. The self-check asks the
 agent to run the tool on every source with two or more runs that have citations.
 It uses the same model and reasoning options as tool two.
@@ -448,8 +448,8 @@ only). The `min` values of
 `sentence_bands` and `match_min` are similarity cut-offs used only when there is
 no verdict from the chat model.
 
-The page is written to `output/semantic_judgment_<source>_run1_run2.html` and is
-also in the run's HTML, Markdown and JSON reports. The self-check asks the agent
+The page is written to `output/semantic_judgment_<source>_run1_run2.docx` and is
+also in the run's Word, Markdown and JSON reports. The self-check asks the agent
 to run the tool on every source with two or more readable runs. Options:
 `--semantic-config <file>` and `--embedding-model <name>`.
 
@@ -460,16 +460,15 @@ tool, the self-check does not ask for it, the CLI prints
 reports carry a "Not run" note (`semantic_judgment_skipped` in the JSON), so
 nobody reads a missing comparison as a score.
 
-## HTML report
+## Word report
 
-Every run writes `output/evaluation_<time>.html`: one self-contained page (no
-scripts, no internet needed) that shows every metric score for every summary.
+Every run writes `output/evaluation_<time>.docx`: one Word document that shows every metric score for every summary.
 It has an overview grid coloured by band, a metric-by-run table for sources with
 several runs, and per run each metric's score, rationale, evidence, reasoning and
 the scores considered. It also has issues, run comparisons and the self-check
-record. The agent can also write a page itself at any point with the
-`write_html_report` tool (`tools/html_report.py`); pages it writes are copied to
-`output/`.
+record. The agent can also write a report itself at any point with the
+`write_html_report` tool (`tools/html_report.py`; the name is kept so existing
+prompts still work); reports it writes are copied to `output/`.
 
 ## Adding tools
 
@@ -572,7 +571,7 @@ src/rsi_eval/
   skill_builder.py writes skills/*/SKILL.md from the rubric and rubric/skill_guidance.json
   runner.py        builds the workspace, runs the agent, saves outputs and memory
   render.py        Markdown report
-  render_html.py   HTML report
+  render_html.py   report page (written as Word by docx_report.py)
   cli.py           rsi-eval command
   commentary.py    the live commentary: one terminal line per streamed agent event
   env.py           reads .env (no extra package)

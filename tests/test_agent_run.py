@@ -1,5 +1,6 @@
 """Run the real agent loop end to end in both modes, with a scripted model instead of an API call."""
 
+from conftest import docx_text
 import json
 
 import pytest
@@ -224,9 +225,12 @@ async def test_agent_uses_tool_one(mode, sample_dirs, tmp_path, monkeypatch):
     assert "2 runs: compare them" in transcript
     assert "A1: The Riverside solar pilot linked 120 households" in transcript
     assert "Allowed score for consistency: 1 to 2." in transcript
-    # The agent's HTML page is copied out, and the final report is written as HTML too.
-    assert (tmp_path / "out" / "draft.html").read_text().startswith("<!DOCTYPE html>")
-    assert outcome.report_html.read_text().count('class="score') >= 12
+    # The agent's report is copied out, and the final report is written as a Word document too.
+    assert docx_text(tmp_path / "out" / "draft.docx")
+    from docx import Document
+    final = Document(str(outcome.report_html))
+    assert outcome.report_html.suffix == ".docx" and final.tables and "Summary evaluation report" in docx_text(
+        outcome.report_html)
 
 
 @pytest.mark.parametrize("memory", [True, False])

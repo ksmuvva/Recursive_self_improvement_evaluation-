@@ -4,6 +4,7 @@ Only the chosen tools, and the tools they need, are given to the agent. A report
 whatever was chosen, and it says which tools were not chosen.
 """
 
+from conftest import docx_text
 import io
 import json
 from pathlib import Path
@@ -262,7 +263,7 @@ async def test_only_semantic_judgment_chosen_gives_a_report_for_it(sample_dirs, 
     assert "**Not chosen, so not run:** score_summary, citation_precision, citation_consistency" in md
     assert "## Semantic judgment across runs" in md and "| **1.00** |" in md
     assert "Summary scoring was not chosen for this run" in md
-    page = outcome.report_html.read_text()
+    page = docx_text(outcome.report_html)
     assert "Tools chosen for this run" in page and "Summary scoring was not chosen for this run" in page
     assert "Overall semantic similarity" in page
 

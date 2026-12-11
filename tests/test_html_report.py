@@ -1,5 +1,6 @@
 """The HTML report: every metric score is shown, the page is self-contained, and the tool writes it."""
 
+from conftest import docx_text
 import json
 import re
 from html.parser import HTMLParser
@@ -91,8 +92,8 @@ def test_tool_writes_the_page_into_the_workspace(sample_dirs, rubric, tmp_path):
     ctx = EvalContext(inventory=build_inventory(*sample_dirs), rubric=rubric, workspace_root=tmp_path)
     args = json.dumps({"report": good_report().model_dump(), "file_name": "../draft report.html"})
     out = await_tool(tool, ctx, args)
-    assert out.startswith("Wrote output/draft_report.html: 2 source(s), 3 summary(ies), 12 metric scores")
-    assert (tmp_path / "output" / "draft_report.html").read_text().startswith("<!DOCTYPE html>")
+    assert out.startswith("Wrote output/draft_report.docx: 2 source(s), 3 summary(ies), 12 metric scores")
+    assert docx_text(tmp_path / "output" / "draft_report.docx")
     assert not (tmp_path / "draft report.html").exists()
 
 

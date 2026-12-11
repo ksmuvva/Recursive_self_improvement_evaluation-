@@ -11,7 +11,7 @@ Code only does the plumbing: it numbers each run's lines so the model can refer
 to them, puts the exact text back into the table from those line numbers, lists
 any line the model did not place, counts the model's verdicts, and renders a
 spreadsheet-style HTML table named after the runs, e.g.
-``citation_consistency_<source>_run1_run2.html``.
+``citation_consistency_<source>_run1_run2.docx``.
 """
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ class ConsistencyReport(BaseModel):
     overall: str
     how_different: str
     reasoning: str
-    page: str | None = Field(description="File name of the HTML table, e.g. citation_consistency_x_run1_run2.html")
+    page: str | None = Field(description="File name of the HTML table, e.g. citation_consistency_x_run1_run2.docx")
     errors: list[str]
 
 
@@ -226,9 +226,9 @@ async def compare_runs(source_file: str, runs: list[RunText], judge: Consistency
 
 
 def page_name(source_file: str, runs: list[str], prefix: str = "citation_consistency") -> str:
-    """``<prefix>_<source>_run1_run2.html``; the semantic judgment tool uses the same naming."""
+    """``<prefix>_<source>_run1_run2.docx``; the semantic judgment tool uses the same naming."""
     stem = re.sub(r"[^A-Za-z0-9._-]+", "_", source_file.rsplit("/", 1)[-1].rsplit(".", 1)[0])
-    return f"{prefix}_{stem}_{'_'.join(r.lower() for r in runs)}.html"
+    return f"{prefix}_{stem}_{'_'.join(r.lower() for r in runs)}.docx"
 
 
 # --- the spreadsheet-style page --------------------------------------------------------

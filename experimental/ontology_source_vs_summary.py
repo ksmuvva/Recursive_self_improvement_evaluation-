@@ -14,7 +14,7 @@ score and writes its own report. Steps:
    key source facts, and the number of contradictions. No 1-5 score.
 
 Run:  python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json
-Model: --model, else OPENAI_DEFAULT_MODEL. Reports: output/experimental_ontology_<summary>.json/.html
+Model: --model, else OPENAI_DEFAULT_MODEL. Reports: output/experimental_ontology_<summary>.json/.docx
 """
 
 from __future__ import annotations
@@ -139,8 +139,14 @@ try:  # the same look as the agent's other reports (falls back to plain HTML out
     sys.path.insert(0, str(HERE.parent / "src"))
     from rsi_eval.citation_consistency import PAGE_CSS
     from rsi_eval.semantic_judgment import SEMANTIC_CSS
+    from rsi_eval.docx_report import html_to_docx
 except ImportError:
     PAGE_CSS = SEMANTIC_CSS = ""
+
+    def html_to_docx(page: str, path: Path) -> Path:  # outside the repo: no Word writer, keep the page
+        path = Path(path).with_suffix(".html")
+        path.write_text(page, encoding="utf-8")
+        return path
 
 LEVEL = {"supported": "good", "contradicted": "poor", "unsupported": "poor", "unjudged": "fair"}
 
@@ -152,7 +158,7 @@ def _level(x) -> str:
 def render_html(r: dict, title: str) -> str:
     e, o = html.escape, r["overall"]
     q = lambda f: ", ".join(f"Q{n}" for n in f.get("questions", []))
-    tile = lambda label, val, lev: f'<div class="{lev}"><b>{val}</b>{label}</div>'
+    tile = lambda label, val, lev: f'<div class="{lev}"><b>{val}</b> {label}</div>'
     tiles = (tile("Faithfulness", _pct(o["faithfulness"]), _level(o["faithfulness"]))
              + tile("Coverage of key facts", _pct(o["coverage"]), _level(o["coverage"]))
              + tile("Contradicted", o["contradicted"], "poor" if o["contradicted"] else "good")
@@ -208,10 +214,10 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
     stem = f"experimental_ontology_{Path(a.summary).stem}"
     (a.out / f"{stem}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
-    (a.out / f"{stem}.html").write_text(render_html(result, Path(a.summary).name), encoding="utf-8")
+    html_to_docx(render_html(result, Path(a.summary).name), a.out / f"{stem}.docx")
     o = result["overall"]
     print(f"faithfulness {_pct(o['faithfulness'])}, coverage {_pct(o['coverage'])}, "
-          f"contradictions {o['contradicted']} -> {a.out / stem}.html")
+          f"contradictions {o['contradicted']} -> {a.out / stem}.docx")
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ User_input/
 uv run process_summary
 ```
 
-This evaluates everything in `User_input` and writes the reports (HTML, JSON, Markdown)
+This evaluates everything in `User_input` and writes the reports (Word, JSON, Markdown)
 to `output/`. With the virtual environment active (`.\.venv\Scripts\Activate.ps1`),
 `process_summary` on its own works from any folder.
 
@@ -107,10 +107,10 @@ uv run rsi-eval --source examples/sample/sources --summaries examples/sample/sum
 | `score_summary` | Scores one summary on coherence, fluency, relevance and consistency (1 to 5) using the metric skills. Code checks every score against the rubric and the quoted evidence. |
 | `allowed_score_range` | Checks one metric's findings (quotes, labels, severities) against the rubric. It returns the score range those findings allow. |
 | `citation_precision` | Checks every citation in a summary against the parts of the source it cites. It reports precision, claim accuracy and each citation that is wrong, too wide or too narrow. |
-| `citation_consistency` | Compares the citations of all runs of one source with each other. It reports how often the runs cite the same evidence and writes the table as an HTML page. |
+| `citation_consistency` | Compares the citations of all runs of one source with each other. It reports how often the runs cite the same evidence and writes the table as a Word document. |
 | `semantic_judgment` | Compares all runs of one source with each other, sentence by sentence: is each sentence also in the other run, partly, or only in this one? The chat model gives the verdict and the embedding model gives the similarity. Ids and dates are compared word for word. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
 | `source_faithfulness` | Checks every summary sentence against the source itself: supported, partly supported, contradicted, or not in the source. The embedding model finds the 20 closest source sentences, the chat model reranks them to 5 and gives the verdict. Record-keeping lines in the source and template lines in the summary are left out; cosine is shown with a match strength and does not count towards the score. Runs only when `OPENAI_EMBEDDING_MODEL` is set. |
-| `write_html_report` | Writes a report as an HTML page with all the metric scores. Useful for a draft; it does not submit anything. |
+| `write_html_report` | Writes a report as a Word document with all the metric scores. Useful for a draft; it does not submit anything. |
 | `note` | Lets the agent write down a plan or a critique of its draft. Nothing is saved. |
 | `submit_evaluation` | Submits the finished report, which is checked against the real files. Any problems come back for the agent to fix and resubmit. |
 | `list_files`, `read_file`, `write_file`, `load_skill` | File access and skill loading on Windows (local mode). On Mac/Linux the agent gets a sandbox shell instead. |
@@ -149,6 +149,6 @@ The semantic judgment bands are set in `rubric/semantic_judgment.json`. The fait
 - **Cosine is shown with a match strength**, for example **0.84 (0.36)**. Raw cosine from the embedding model sits in a narrow high band, so even an invented sentence about the same applicant can score 0.84. Match strength rescales it against the source's own baseline (the average cosine of every summary sentence against every source sentence, saved as `cosine_baseline`): **0** means no closer than an unrelated sentence, **1** means identical.
 - **Summary template lines are not checked**, because there is nothing in them to find in the source: headings such as "Basis of claim" or "List of documentation 2", banners, and the fixed note "This may warrant review." They are listed in the report under "Template lines not checked" (`SUMMARY_SKIP` in `faithfulness.py`). Every other line is checked, including Potential Review sentences and short table rows such as "Claimed age 25".
 
-**Experimental: ontology check.** `experimental/ontology_source_vs_summary.py` is separate from the agent and changes no score above. It files the facts of the source and the summary under the summary's own sections, then reports faithfulness, coverage of key source facts and contradictions in its own report (`output/experimental_ontology_*.html`). Run it after the agent: `python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json`. Its tests: `python -m pytest experimental`.
+**Experimental: ontology check.** `experimental/ontology_source_vs_summary.py` is separate from the agent and changes no score above. It files the facts of the source and the summary under the summary's own sections, then reports faithfulness, coverage of key source facts and contradictions in its own report (`output/experimental_ontology_*.docx`). Run it after the agent: `python experimental/ontology_source_vs_summary.py SOURCE.json SUMMARY.json`. Its tests: `python -m pytest experimental`.
 
 Design notes, the rubric and how to add tools or skills: [docs/details.md](docs/details.md).

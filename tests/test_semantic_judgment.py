@@ -1,6 +1,7 @@
 """Tool four: semantic judgment. Every sentence of a run against the other run: the chat model
 gives the verdict, the embeddings give the similarity (and the verdict when there is no chat model)."""
 
+from conftest import docx_text
 import json
 import math
 import shutil
@@ -450,8 +451,8 @@ async def test_tool_compares_the_runs_and_writes_the_page(two_runs):
     ctx = EvalContext(inventory=inv, citation_config=load_citation_config(ROOT / DEFAULT_CITATION_CONFIG),
                       semantic_embedder=emb, semantic_required=True, workspace_root=root)
     out = json.loads(await _call(ctx, source_file=SOURCE))
-    assert out["page"] == "output/semantic_judgment_Source-0000-1111-2222-3333_run1_run2.html"
-    assert (root / out["page"]).read_text().startswith("<!DOCTYPE html>")
+    assert out["page"] == "output/semantic_judgment_Source-0000-1111-2222-3333_run1_run2.docx"
+    assert docx_text(root / out["page"])
     pair = out["pairs"][0]
     assert pair["overall_score"] == 1.0 and pair["result"] == "Same"
     assert pair["sentences_stated_by_both"] == "100%" and "partly = 0.5" in pair["how_the_score_is_worked_out"]
@@ -499,7 +500,7 @@ async def test_reports_show_semantic_judgment(sample_dirs):
         runs[1].sentences[0]: ([Verdict(n=1, label="same", match=[1]), Verdict(n=2, label="none")], []),
     })
     rep = await judge_runs("solar_report.md", runs, FakeEmbedder(), SemanticConfig(), judge)
-    rep.page = "semantic_judgment_solar_report_run1_run2.html"
+    rep.page = "semantic_judgment_solar_report_run1_run2.docx"
     ctx = EvalContext(inventory=build_inventory(*sample_dirs), semantic_results={"solar_report.md": rep})
     md = render_markdown(good_report(), ctx)
     assert "## Semantic judgment across runs" in md
@@ -513,4 +514,4 @@ async def test_reports_show_semantic_judgment(sample_dirs):
     assert "<h2>Semantic judgment across runs</h2>" in page and '<table class="sim">' in page
     assert "It gives June, not May." in page and "Only in Run2" in page
     # The main report shows the comparison in short; every sentence is on the tool's own page.
-    assert "Every Run1 sentence" not in page and "semantic_judgment_solar_report_run1_run2.html" in page
+    assert "Every Run1 sentence" not in page and "semantic_judgment_solar_report_run1_run2.docx" in page

@@ -12,6 +12,7 @@ from pathlib import Path
 from agents import Runner
 from agents.run import RunConfig
 
+from .docx_report import html_to_docx
 from .agent import AgentOptions, build_local_agent, build_sandbox_agent, resolve_mode
 from .citations import load_citation_config
 from .commentary import Commentary
@@ -294,7 +295,7 @@ async def _run_sandbox(
 
 def _collect(workspace: Path, settings: RunSettings, keep_memory: bool) -> None:
     settings.output_dir.mkdir(parents=True, exist_ok=True)
-    for page in (workspace / "output").glob("*.html"):  # pages the agent wrote with write_html_report
+    for page in (workspace / "output").glob("*.docx"):  # reports the agent wrote with write_html_report
         shutil.copy2(page, settings.output_dir / page.name)
     refined = workspace / "output" / "refined"
     if refined.is_dir() and any(refined.iterdir()):
@@ -335,8 +336,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
     md_path = out / f"evaluation_{stamp}.md"
     json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     md_path.write_text(render_markdown(report, ctx), encoding="utf-8")
-    html_path = out / f"evaluation_{stamp}.html"
-    html_path.write_text(
+    html_path = html_to_docx(
         render_html(report, ctx.rubric, attempts=ctx.attempts, unresolved=ctx.unresolved,
                     not_evaluated=ctx.not_evaluated, citations=list(ctx.citation_results.values()),
                     consistency=list(ctx.consistency_results.values()),
@@ -345,7 +345,7 @@ def _save(report: EvaluationReport, ctx: EvalContext, settings: RunSettings) -> 
                     faithfulness=[r for rs in ctx.faithfulness_results.values() for r in rs],
                     faithfulness_skipped=ctx.faithfulness_skipped,
                     chosen=ctx.chosen, not_chosen=ctx.not_chosen),
-        encoding="utf-8")
+        out / f"evaluation_{stamp}.docx")
 
     # Keep every run's lessons and self-check history: the raw material for
     # phase two (tuning the evaluator against labelled examples). Lessons from a

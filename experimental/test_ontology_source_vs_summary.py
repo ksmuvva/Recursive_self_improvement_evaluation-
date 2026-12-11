@@ -176,4 +176,4 @@ def test_command_line_writes_both_reports(tmp_path, monkeypatch):
     m.main()
     out = json.loads((tmp_path / "out" / "experimental_ontology_sum.json").read_text(encoding="utf-8"))
     assert out["overall"]["faithfulness"] == 1.0
-    assert (tmp_path / "out" / "experimental_ontology_sum.html").is_file()
+    assert (tmp_path / "out" / "experimental_ontology_sum.docx").is_file()

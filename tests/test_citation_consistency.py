@@ -1,5 +1,6 @@
 """Tool three: citation consistency. A model compares the runs' citations; code numbers lines and draws the grid."""
 
+from conftest import docx_text
 import json
 import shutil
 from pathlib import Path
@@ -105,7 +106,7 @@ async def test_a_failed_model_call_is_reported_and_every_line_listed():
 
 def test_page_is_named_after_the_runs():
     assert page_name("folder/Source-1 2.json", ["Run1", "Run2", "Run3"]) == \
-        "citation_consistency_Source-1_2_run1_run2_run3.html"
+        "citation_consistency_Source-1_2_run1_run2_run3.docx"
 
 
 def test_page_is_a_spreadsheet_style_table():
@@ -168,8 +169,8 @@ async def test_tool_compares_the_runs_and_writes_the_page(two_runs):
     ctx = EvalContext(inventory=inv, consistency_judge=judge, consistency_required=True, workspace_root=root)
     out = json.loads(await _call(ctx, source_file=SOURCE))
     assert [r.label for r in judge.seen] == ["Run1", "Run2"]
-    assert out["page"] == "output/citation_consistency_Source-0000-1111-2222-3333_run1_run2.html"
-    assert (root / out["page"]).read_text().startswith("<!DOCTYPE html>")
+    assert out["page"] == "output/citation_consistency_Source-0000-1111-2222-3333_run1_run2.docx"
+    assert docx_text(root / out["page"])
     assert {r["verdict"] for r in out["not_consistent"]} >= {"inconsistent", "only_in_some_runs"}
     assert SOURCE in ctx.consistency_results
 
@@ -195,7 +196,7 @@ def test_self_check_asks_for_uncompared_runs_with_citations(sample_dirs):
 
 def test_reports_show_citation_consistency(sample_dirs):
     rep = build_report("solar_report.md", _runs(), ROWS, "Citations mostly differ.", "d", "r", [])
-    rep.page = "citation_consistency_solar_report_run1_run2.html"
+    rep.page = "citation_consistency_solar_report_run1_run2.docx"
     ctx = EvalContext(inventory=build_inventory(*sample_dirs), consistency_results={"solar_report.md": rep})
     md = render_markdown(good_report(), ctx)
     assert "## Citation consistency across runs" in md and "Different questions for the same fact." in md

@@ -14,6 +14,7 @@ import re
 
 from agents import RunContextWrapper, function_tool
 
+from rsi_eval.docx_report import html_to_docx
 from rsi_eval.render_html import render_html
 from rsi_eval.report import EvaluationReport
 from rsi_eval.self_check import EvalContext
@@ -23,10 +24,10 @@ from rsi_eval.self_check import EvalContext
 def write_html_report(
     ctx: RunContextWrapper[EvalContext], report: EvaluationReport, file_name: str | None
 ) -> str:
-    """Write an evaluation report as an HTML page showing all the metric scores.
+    """Write an evaluation report as a Word document showing all the metric scores.
 
     Use it to produce a readable version of your report (for example a draft to
-    review before you submit). It is written to output/<file_name>.html in your
+    review before you submit). It is written to output/<file_name>.docx in your
     workspace and copied to the user's output folder when the run ends. This does
     not submit the report: call submit_evaluation for that.
 
@@ -37,10 +38,9 @@ def write_html_report(
     state = ctx.context
     if state.workspace_root is None:
         return "No workspace is available, so the page cannot be written."
-    stem = re.sub(r"[^A-Za-z0-9_\-]+", "_", (file_name or "report").removesuffix(".html")).strip("_") or "report"
-    path = state.workspace_root / "output" / f"{stem}.html"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_html(report, state.rubric, attempts=state.attempts or None), encoding="utf-8")
+    stem = re.sub(r"[^A-Za-z0-9_\-]+", "_", (file_name or "report").removesuffix(".docx").removesuffix(".html")).strip("_") or "report"
+    path = html_to_docx(render_html(report, state.rubric, attempts=state.attempts or None),
+                        state.workspace_root / "output" / f"{stem}.docx")
     runs = sum(len(ev.runs) for ev in report.evaluations)
     return (f"Wrote output/{path.name}: {len(report.evaluations)} source(s), {runs} summary(ies), "
             f"{sum(len(r.scores) for ev in report.evaluations for r in ev.runs)} metric scores.")

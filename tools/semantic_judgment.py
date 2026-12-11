@@ -8,7 +8,7 @@ chat model reads both runs and gives the verdict (``"judge": false`` in
 lines such as ids and dates are compared word for word. The runs are compared
 with each other only, never with the source. Vectors are kept in memory only: no
 vector database. The result is written to
-``output/semantic_judgment_<source>_run1_run2.html``.
+``output/semantic_judgment_<source>_run1_run2.docx``.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import json
 
 from agents import RunContextWrapper, function_tool
 
+from rsi_eval.docx_report import html_to_docx
 from rsi_eval.citation_consistency import page_name
 from rsi_eval.self_check import EvalContext
 from rsi_eval.semantic_judgment import SemanticConfig, judge_runs, prepare_run, render_page
@@ -70,7 +71,7 @@ async def semantic_judgment(ctx: RunContextWrapper[EvalContext], source_file: st
     if state.workspace_root is not None:
         out = state.workspace_root / "output"
         out.mkdir(parents=True, exist_ok=True)
-        (out / report.page).write_text(render_page(report), encoding="utf-8")
+        html_to_docx(render_page(report), out / report.page)
     state.semantic_results[source_file] = report
 
     def counts(p, run: str) -> dict:
