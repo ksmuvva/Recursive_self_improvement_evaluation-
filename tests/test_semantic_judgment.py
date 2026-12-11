@@ -371,7 +371,7 @@ async def test_openai_judge_asks_in_batches_and_keeps_only_usable_verdicts():
     verdicts, errors = await judge.judge(["One a.", "Two b.", "Three c."], ["Other x.", "Other y."])
     assert sorted(verdicts) == [1, 2]
     assert verdicts[1].label == "partial" and verdicts[1].match == [2, 1] and verdicts[1].note == "It differs."
-    assert verdicts[2].label == "none" and verdicts[2].match == [] and verdicts[2].note == ""
+    assert verdicts[2].label == "none" and verdicts[2].match == [] and verdicts[2].note == "ignored"
     assert errors == ["sentences 3 to 3: RuntimeError: content_filter"]
     first = calls[0]
     assert first["model"] == "chat-model" and first["reasoning"] == {"effort": "low"}

@@ -10,6 +10,7 @@ from agents.tool_context import ToolContext
 from rsi_eval.discovery import load_tools
 from rsi_eval.faithfulness import (
     SOURCE_SKIP,
+    source_units,
     check_summary,
     is_template_line,
     match_strength,
@@ -338,3 +339,19 @@ async def test_template_lines_are_listed_and_left_out_of_the_score():
     assert [c.sentence for c in rep.claims] == ["The applicant moved to Leeds in 2019."]
     assert rep.skipped == ["Basis of claim", "This may warrant review."] and rep.score == 1.0
     assert "Template lines not checked: 2" in render_page([rep])
+
+
+def test_each_source_sentence_knows_its_interview_question():
+    text = ("Interview id: 1\n\n## Interview questions 36\nQuestion: Who do you fear?\nAnswer: Adamu\n\n"
+            "## Interview questions 37\nQuestion: Who is he?\nAnswer: A local man.")
+    assert source_units(text) == [("Question: Who do you fear?", 36), ("Answer: Adamu", 36),
+                                  ("Question: Who is he?", 37), ("Answer: A local man.", 37)]
+
+
+async def test_supported_sentences_keep_their_reason_and_evidence_shows_the_question():
+    source = "## Interview questions 12\nAnswer: The applicant moved to Leeds in 2019 and works as a nurse."
+    judge = ScriptedJudge({1: {"label": "supported", "evidence": [1], "note": "Q12 says Leeds, 2019"}})
+    rep = await check_summary(SOURCE, "s.json", "Run1", "The applicant moved to Leeds in 2019.", source,
+                              KeywordEmbedder(), judge, top_k=1)
+    assert rep.claims[0].note == "Q12 says Leeds, 2019" and rep.questions == {1: 12}
+    assert "P1 (Q12)" in render_page([rep])
