@@ -34,6 +34,7 @@ from .semantic_judgment import (
     SEMANTIC_CSS,
     Embedder,
     _e,
+    baseline as cosine_baseline,
     cosine,
     prepare_run,
 )
@@ -84,7 +85,8 @@ class FaithReport(BaseModel):
     score: float | None = Field(default=None, description="0 to 1; 1 = every sentence is supported by the source")
     counts: dict[str, int] = Field(default_factory=dict)
     claims: list[Claim] = Field(default_factory=list)
-    cosine_baseline: float | None = Field(default=None, description="Mean cosine of all summary x source pairs")
+    cosine_baseline: float | None = Field(default=None, description="Median cosine of the summary x source pairs, "
+                                          "leaving out each sentence's best pair (as in semantic judgment)")
     passages: dict[int, str] = Field(default_factory=dict, description="Only the passages that were retrieved")
     model: str = ""
     judge_model: str = ""
@@ -261,14 +263,15 @@ async def check_summary(source_file: str, summary_file: str, run: str, summary_t
         rep.errors.append(f"embedding failed: {type(exc).__name__}: {exc}")
         return rep
     numbered = with_context(units, context)  # retrieval is by sentence; the judge sees it in context
-    candidates, best, total = [], [], 0.0
+    candidates, best, raw = [], [], []
     for v in sv:
         sims = [cosine(v, w) for w in pv]
-        total += sum(sims)
+        raw.append(sims)
         ranked = sorted(zip(sims, numbered), reverse=True)[:max(candidates_k, top_k)]
         candidates.append([p for _, p in ranked])
         best.append(ranked[0][0])
-    rep.cosine_baseline = round(total / (len(sv) * len(pv)), 4)  # what an unrelated sentence scores here
+    base = cosine_baseline(raw)  # what an unrelated sentence scores here: the same measure as semantic judgment
+    rep.cosine_baseline = None if base is None else round(base, 4)
     retrieved = [c[:top_k] for c in candidates]  # cosine order, unless the chat model reranks
     if judge is not None and hasattr(judge, "rerank") and any(len(c) > top_k for c in candidates):
         try:
@@ -328,7 +331,7 @@ def render_page(reports: list[FaithReport]) -> str:
               f"({_e(reports[0].judge_model or 'none')}) gives the verdict. Score: supported = 1, partly = "
               f"{PARTLY_WEIGHT:g}, contradicted or not in source = 0. Cosine does not count towards the score. Match "
               "strength rescales it: 0 = no closer than an unrelated sentence in this source (the source's "
-              "average cosine, often 0.7 to 0.8), 1 = identical.</p>"), glance_html(None, reports)]
+              "typical cosine for sentences that do not match, often 0.7 to 0.8), 1 = identical.</p>"), glance_html(None, reports)]
     for r in reports:
         level = faith_band(r.score)[1]
         counts = ", ".join(f"{WORDS[k]}: {n}" for k, n in r.counts.items() if n) + f". Grounding errors: {_errors_text(r)}"
