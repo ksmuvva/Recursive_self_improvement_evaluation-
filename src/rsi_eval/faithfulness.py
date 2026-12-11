@@ -68,6 +68,7 @@ class Claim(BaseModel):
     evidence: list[int] = Field(default_factory=list, description="Passages the judge cites, best first")
     retrieved: list[int] = Field(default_factory=list, description="Passages retrieval gave the judge")
     similarity: float = 0.0  # cosine to the closest source sentence
+    strength: float | None = None  # that cosine rescaled: 0 = no closer than an unrelated sentence, 1 = identical
     note: str = ""
 
 
@@ -78,6 +79,7 @@ class FaithReport(BaseModel):
     score: float | None = Field(default=None, description="0 to 1; 1 = every sentence is supported by the source")
     counts: dict[str, int] = Field(default_factory=dict)
     claims: list[Claim] = Field(default_factory=list)
+    cosine_baseline: float | None = Field(default=None, description="Mean cosine of all summary x source pairs")
     passages: dict[int, str] = Field(default_factory=dict, description="Only the passages that were retrieved")
     model: str = ""
     judge_model: str = ""
@@ -251,11 +253,14 @@ async def check_summary(source_file: str, summary_file: str, run: str, summary_t
         rep.errors.append(f"embedding failed: {type(exc).__name__}: {exc}")
         return rep
     numbered = with_context(units, context)  # retrieval is by sentence; the judge sees it in context
-    candidates, best = [], []
+    candidates, best, total = [], [], 0.0
     for v in sv:
-        ranked = sorted(((cosine(v, w), p) for p, w in zip(numbered, pv)), reverse=True)[:max(candidates_k, top_k)]
+        sims = [cosine(v, w) for w in pv]
+        total += sum(sims)
+        ranked = sorted(zip(sims, numbered), reverse=True)[:max(candidates_k, top_k)]
         candidates.append([p for _, p in ranked])
         best.append(ranked[0][0])
+    rep.cosine_baseline = round(total / (len(sv) * len(pv)), 4)  # what an unrelated sentence scores here
     retrieved = [c[:top_k] for c in candidates]  # cosine order, unless the chat model reranks
     if judge is not None and hasattr(judge, "rerank") and any(len(c) > top_k for c in candidates):
         try:
@@ -279,6 +284,7 @@ async def check_summary(source_file: str, summary_file: str, run: str, summary_t
         label = v.get("label", "unjudged")
         rep.claims.append(Claim(
             n=i, sentence=s, label=label, retrieved=retrieved[i - 1], similarity=round(best[i - 1], 4),
+            strength=match_strength(best[i - 1], rep.cosine_baseline),
             evidence=[] if label == "not_found" else [p for p in v.get("evidence", []) if p in numbered],
             note=str(v.get("note") or "").strip() if label != "supported" else ""))
     rep.passages = {p: numbered[p] for p in sorted({p for c in rep.claims for p in c.retrieved})}
@@ -286,6 +292,17 @@ async def check_summary(source_file: str, summary_file: str, run: str, summary_t
     judged = [c for c in rep.claims if c.label != "unjudged"]
     rep.score = round(sum(POINTS.get(c.label, 0.0) for c in judged) / len(judged), 4) if judged else None
     return rep
+
+
+def match_strength(cos: float, baseline: float | None) -> float | None:
+    """Cosine rescaled so the document's own unrelated pairs score 0 and an identical sentence 1."""
+    if baseline is None or baseline >= 1:
+        return None
+    return round(min(max((cos - baseline) / (1 - baseline), 0.0), 1.0), 2)
+
+
+def _cos_text(c: Claim) -> str:
+    return f"{c.similarity:.2f}" + ("" if c.strength is None else f" <b>({c.strength:.2f})</b>")
 
 
 def render_page(reports: list[FaithReport]) -> str:
@@ -296,7 +313,9 @@ def render_page(reports: list[FaithReport]) -> str:
               f"reranks them and keeps {TOP_K}, each shown with "
               f"{CONTEXT} sentence(s) either side; the chat model "
               f"({_e(reports[0].judge_model or 'none')}) gives the verdict. Score: supported = 1, partly = "
-              f"{PARTLY_WEIGHT:g}, contradicted or not in source = 0.</p>"), glance_html(None, reports)]
+              f"{PARTLY_WEIGHT:g}, contradicted or not in source = 0. Cosine does not count towards the score. Match "
+              "strength rescales it: 0 = no closer than an unrelated sentence in this source (the source's "
+              "average cosine, often 0.7 to 0.8), 1 = identical.</p>"), glance_html(None, reports)]
     for r in reports:
         level = faith_band(r.score)[1]
         counts = ", ".join(f"{WORDS[k]}: {n}" for k, n in r.counts.items() if n) + f". Grounding errors: {_errors_text(r)}"
@@ -305,14 +324,14 @@ def render_page(reports: list[FaithReport]) -> str:
             f'<td class="res {LEVEL[c.label]}">{_e(WORDS[c.label])}'
             + (f'<span class="near">{_e(c.note)}</span>' if c.note else "") + "</td><td>"
             + " ".join(f"<b>P{p}</b> {_e(r.passages.get(p, ''))}" for p in (c.evidence or c.retrieved[:1]))
-            + f'</td><td class="num">{c.similarity:.2f}</td></tr>' for c in r.claims)
+            + f'</td><td class="num">{_cos_text(c)}</td></tr>' for c in r.claims)
         errors = f'<p class="poor">{_e(" ".join(r.errors))}</p>' if r.errors else ""
         parts.append(
             f'<div class="card"><h2>{_e(r.run)}: {_e(r.summary_file)}</h2><div class="overall">'
             f'<div class="figure {level}">{"n/a" if r.score is None else f"{r.score:.2f}"}</div>'
             f'<div class="words"><b>Faithfulness to the source</b>{_e(counts)}</div></div>{errors}'
             '<table class="sent"><thead><tr><th class="n">#</th><th>Summary sentence</th><th>Verdict</th>'
-            "<th>Source evidence (or closest passage)</th><th>Cosine</th></tr></thead>"
+            "<th>Source evidence (or closest passage)</th><th>Cosine (match strength)</th></tr></thead>"
             f"<tbody>{rows}</tbody></table></div>")
     return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
             f"<title>Source faithfulness: {_e(reports[0].source_file)}</title>"

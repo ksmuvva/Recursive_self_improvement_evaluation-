@@ -10,6 +10,7 @@ from rsi_eval.discovery import load_tools
 from rsi_eval.faithfulness import (
     SOURCE_SKIP,
     check_summary,
+    match_strength,
     render_page,
     source_sentences,
     with_context,
@@ -88,6 +89,17 @@ async def test_scores_each_sentence_against_the_source():
     assert [c.n for c in rep.unfaithful] == [2]
     assert rep.counts["contradicted"] == 1 and rep.counts["unjudged"] == 0
     assert "Contradicted" in render_page([rep]) and "two children, not three" in render_page([rep])
+    assert rep.cosine_baseline is not None and 0 < rep.cosine_baseline < 1
+    assert all(c.strength is not None and 0 <= c.strength <= 1 for c in rep.claims)
+    assert rep.score == 0.5  # match strength never changes the score
+    assert "match strength" in render_page([rep])
+
+
+def test_match_strength_rescales_cosine_against_the_unrelated_baseline():
+    assert match_strength(0.84, 0.75) == 0.36  # a high-looking cosine that is a weak match here
+    assert match_strength(0.70, 0.75) == 0.0  # below what unrelated sentences score
+    assert match_strength(1.0, 0.75) == 1.0
+    assert match_strength(0.9, None) is None
 
 
 async def test_a_failed_judge_leaves_sentences_unjudged_and_unscored():
