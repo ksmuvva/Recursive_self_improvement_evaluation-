@@ -565,7 +565,7 @@ src/rsi_eval/
   scorer.py        tool one's model scoring: one call per metric, following its skill, checked by code
   citations.py     tool two's exact parts: find, expand and fetch citations, count precision
   citation_judge.py tool two's model part: the model's citation check
-  citation_consistency.py tool three: the model's run-vs-run comparison and its HTML table
+  citation_consistency.py tool three: the model's run-vs-run comparison and its table
   semantic_judgment.py tool four: every sentence of a run against the other run (chat model verdict, embedding similarity)
   leaks.py         the leak scan: pattern hits in a summary, each checked against the source
   skill_builder.py writes skills/*/SKILL.md from the rubric and rubric/skill_guidance.json

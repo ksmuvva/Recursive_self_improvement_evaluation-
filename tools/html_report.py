@@ -1,11 +1,11 @@
-"""Tool: write the evaluation report as an HTML page.
+"""Tool: write the evaluation report as a Word document.
 
 The page is self-contained (no scripts or external files), so it opens straight
 from disk. It shows every metric score for every summary: an overview grid, a
 metric-by-run table for sources with several runs, then each run's scores with
 their evidence, reasoning and candidate scores, the issues, run comparisons and
 the self-check record. At the end of every run the final, checked report is also
-written as HTML next to the JSON and Markdown reports.
+written as Word next to the JSON and Markdown reports.
 """
 
 from __future__ import annotations

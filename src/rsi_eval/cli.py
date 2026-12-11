@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> None:
     if outcome.unresolved:
         print(f"Unresolved problems: {len(outcome.unresolved)} (see report)")
     print(f"Report: {outcome.report_md}")
-    print(f"HTML:   {outcome.report_html}")
+    print(f"Word:   {outcome.report_html}")
     print(f"JSON:   {outcome.report_json}")
 
 

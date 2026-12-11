@@ -10,7 +10,7 @@ judges whether they agree in meaning, not only in their numbers ("Question
 Code only does the plumbing: it numbers each run's lines so the model can refer
 to them, puts the exact text back into the table from those line numbers, lists
 any line the model did not place, counts the model's verdicts, and renders a
-spreadsheet-style HTML table named after the runs, e.g.
+spreadsheet-style table (a Word document) named after the runs, e.g.
 ``citation_consistency_<source>_run1_run2.docx``.
 """
 
@@ -178,7 +178,7 @@ class ConsistencyReport(BaseModel):
     overall: str
     how_different: str
     reasoning: str
-    page: str | None = Field(description="File name of the HTML table, e.g. citation_consistency_x_run1_run2.docx")
+    page: str | None = Field(description="File name of the Word table, e.g. citation_consistency_x_run1_run2.docx")
     errors: list[str]
 
 

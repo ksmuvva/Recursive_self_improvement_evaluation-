@@ -73,7 +73,7 @@ def describe_call(name: str, args: dict) -> str:
         "citation_precision": f"checking the citations in {summ}",
         "citation_consistency": f"comparing the citations across the runs of {src}",
         "semantic_judgment": f"comparing the meaning of the runs of {src} (embeddings)",
-        "write_html_report": f"writing the HTML page {args.get('file_name', '')}".rstrip(),
+        "write_html_report": f"writing the Word report {args.get('file_name', '')}".rstrip(),
         "submit_evaluation": "submitting the report to the self-check",
         "load_skill": f"loading skill {args.get('name', '')}".rstrip(),
         "list_files": f"listing {args.get('path') or '.'}",

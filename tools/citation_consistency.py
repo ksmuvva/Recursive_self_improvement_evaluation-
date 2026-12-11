@@ -5,7 +5,7 @@ runs are compared with each other only, never with the source. A model
 (``rsi_eval/citation_consistency.py``, one call with high reasoning
 effort) lines the runs up statement by statement and judges each pair of
 citations by meaning. Code only numbers the lines, puts the exact text back,
-counts the verdicts and writes a spreadsheet-style HTML table named after the
+counts the verdicts and writes a spreadsheet-style table (a Word document) named after the
 runs, e.g. ``output/citation_consistency_<source>_run1_run2.docx``.
 """
 
@@ -34,7 +34,7 @@ async def citation_consistency(ctx: RunContextWrapper[EvalContext], source_file:
     cite the same evidence, out of statements cited in two or more runs), counts
     per verdict, the model's overall assessment and how different the runs are,
     and the rows that are not consistent. The full table is written to output/ as
-    an HTML page and goes into the report automatically.
+    a Word document and goes into the report automatically.
 
     Args:
         source_file: The source's file name, as find_evaluation_cases lists it.

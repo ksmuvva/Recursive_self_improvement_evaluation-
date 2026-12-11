@@ -411,7 +411,7 @@ def markdown_section(reports: list[FaithReport]) -> list[str]:
 
 
 def html_section(reports: list[FaithReport]) -> str:
-    """Source faithfulness for the HTML report: the same table and lists, linking to the tool's pages."""
+    """Source faithfulness for the Word report: the same table and lists, linking to the tool's pages."""
     if not reports:
         return ""
     head = "".join(f'<th class="{LEVEL[k]}">{_e(WORDS[k])}</th>' for k in COLUMNS)
