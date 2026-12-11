@@ -36,6 +36,7 @@ from .semantic_judgment import (
     _e,
     baseline as cosine_baseline,
     cosine,
+    AI_DISCLAIMER,
     prepare_run,
 )
 
@@ -53,7 +54,7 @@ SOURCE_SKIP = (r"^interview id\s*:", r"^interview date\s*:", r"^interview questi
 SUMMARY_SKIP = (r"^this may (warrant|deserve)( further)? review\.?$",
                 r"^(acs summary data|basis of claim|asylum transcript summary|details of the asylum claimant"
                 r"|partner/children in the uk|list of documentation \d*|name relationship uk status nationality)$",
-                r"^internal document\b.*official-sensitive")
+                r"^internal document\b.*official-sensitive") + AI_DISCLAIMER
 PARTLY_WEIGHT = 0.5
 JUDGE_BATCH = 40
 LABELS = ("supported", "partial", "contradicted", "not_found")
@@ -265,7 +266,7 @@ async def check_summary(source_file: str, summary_file: str, run: str, summary_t
     """Every sentence of one summary against its source."""
     rep = FaithReport(source_file=source_file, summary_file=summary_file, run=run,
                       model=getattr(embedder, "model", ""), judge_model=getattr(judge, "model", "") if judge else "")
-    sentences = prepare_run(run, summary_file, summary_text, citation_pattern).sentences
+    sentences = prepare_run(run, summary_file, summary_text, citation_pattern, skip_disclaimer=False).sentences  # listed as skipped below
     rep.skipped = [s for s in sentences if is_template_line(s)]
     sentences = [s for s in sentences if not is_template_line(s)]
     pairs = source_units(source_text, skip)
