@@ -468,6 +468,27 @@ LEGEND_ROWS = (
       "sentences are not counted."),
      "up to 5% Low · 6–15% Some · above 15% High"),
 )
+LEGEND_STEPS = (
+    ("Split", "Each summary is split into sentences. Headings and fixed template notes (\"This may warrant "
+              "review.\") are set aside and listed, not scored."),
+    ("Find", "For each summary sentence, the embedding model finds the 20 source sentences closest in meaning "
+             "(cosine similarity). The chat model narrows these to the best 5 passages."),
+    ("Judge", "The chat model reads those passages and gives one verdict per sentence: supported, partly "
+              "supported, contradicted, or not in the source."),
+    ("Score", "Each verdict becomes points (1, 0.5, 0, 0) and the score is their average. Cosine is never part "
+              "of the score. Semantic judgment works the same way, but compares two runs of the summariser "
+              "with each other instead of with the source."),
+)
+LEGEND_COLUMNS = (
+    ("Verdict colours", "Green = supported. Amber = partly supported, or not judged. Red = contradicted, or not "
+                        "in the source."),
+    ("Rating colours", "Green = Good, amber = Fair, red = Poor (bands in the table below)."),
+    ("Source evidence", "The source passages (P = passage number) the judge relied on. For a sentence not in the "
+                        "source, the closest passage found, so you can see what was nearest."),
+    ("Cosine (match strength)", "How close the nearest source sentence is. Raw cosine runs high, often 0.7 to 0.8 "
+                                "even for unrelated sentences, so match strength rescales it for this source: "
+                                "0 = no closer than an unrelated sentence, 1 = identical. A clue, not a score."),
+)
 LEGEND_NOTE = ("A score of 0.80 means about 80% of the content holds up. Partly = 0.5 and the rating bands are "
                "starting values, not yet calibrated against human scores.")
 
@@ -485,6 +506,10 @@ def glance_html(semantic: list | None, faithfulness: list[FaithReport] | None) -
     return (f"<style>{SEMANTIC_CSS}</style><h2>At a glance</h2>"
             '<table class="sim"><thead><tr><th>Source</th><th>Check</th><th>Run(s)</th><th>Score</th>'
             f"<th>Rating</th><th>Grounding errors</th></tr></thead><tbody>{body}</tbody></table>"
+            '<h3>What happens, step by step</h3><ol class="inshort">'
+            + "".join(f"<li><b>{_e(n)}:</b> {_e(t)}</li>" for n, t in LEGEND_STEPS) + "</ol>"
+            '<h3>Colours and columns</h3><ul class="inshort">'
+            + "".join(f"<li><b>{_e(n)}:</b> {_e(t)}</li>" for n, t in LEGEND_COLUMNS) + "</ul>"
             '<h3>How to read these scores</h3>'
             '<table class="sim"><thead><tr><th>Measure</th><th>Question</th><th>How it is scored</th>'
             f"<th>Rating</th></tr></thead><tbody>{legend}</tbody></table>"
@@ -499,6 +524,9 @@ def glance_markdown(semantic: list | None, faithfulness: list[FaithReport] | Non
     lines = ["## At a glance", "", "| Source | Check | Run(s) | Score | Rating | Grounding errors |",
              "|---|---|---|---|---|---|"]
     lines += [f"| {s} | {c} | {run} | **{sc}** | {lab} | {err} |" for s, c, run, sc, lab, _, err in rows]
+    lines += ["", "**What happens, step by step**", ""]
+    lines += [f"{i}. **{n}:** {t}" for i, (n, t) in enumerate(LEGEND_STEPS, 1)]
+    lines += ["", "**Colours and columns**", ""] + [f"- **{n}:** {t}" for n, t in LEGEND_COLUMNS]
     lines += ["", "**How to read these scores**", "", "| Measure | Question | How it is scored | Rating |",
               "|---|---|---|---|"]
     lines += [f"| {n} | {q} | {how} | {b} |" for n, q, how, b in LEGEND_ROWS]

@@ -315,6 +315,7 @@ async def test_grounding_errors_and_the_glance_table_reach_every_report():
     page, md = glance_html(None, [rep]), "\n".join(glance_markdown(None, [rep]))
     for text in (page, md, render_page([rep])):
         assert "At a glance" in text and "How to read these scores" in text
+        assert "step by step" in text and "match strength" in text
         assert "50% (High): 1 contradicted, 1 not in source" in text
     assert glance_html(None, []) == "" and glance_markdown(None, []) == []
 
