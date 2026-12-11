@@ -177,6 +177,7 @@ def test_command_line_writes_both_reports(tmp_path, monkeypatch):
     out = json.loads((tmp_path / "out" / "experimental_ontology_sum.json").read_text(encoding="utf-8"))
     assert out["overall"]["faithfulness"] == 1.0
     assert (tmp_path / "out" / "experimental_ontology_sum.docx").is_file()
+    assert (tmp_path / "out" / "experimental_ontology_sum.html").is_file()
 
 
 def test_with_no_files_it_pairs_everything_in_user_input(tmp_path, monkeypatch):
@@ -243,5 +244,6 @@ def test_report_shows_the_formulas_with_the_numbers():
                 {"age": v(("M1", "supported", ""), covered=["S1"])})
     page = m.render_html(run(fake), "t")
     assert "How these are calculated" in page
+    assert page.index("How these are calculated") < page.index("By section")  # at the very top
     assert "supported summary facts ÷ all summary facts = 1 ÷ 1 = 100%" in page
     assert "key source facts the summary states ÷ all key source facts = 1 ÷ 2 = 50%" in page

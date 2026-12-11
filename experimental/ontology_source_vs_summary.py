@@ -198,11 +198,11 @@ def render_html(r: dict, title: str) -> str:
             f"<title>Experimental ontology check: {e(title)}</title><style>{PAGE_CSS}{SEMANTIC_CSS}"
             ".summary{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.summary div{border:1px solid #d0d7de;"
             "border-radius:6px;padding:8px 14px}.summary b{display:block;font-size:20px}</style></head><body><main>"
-            f"<h1>Experimental ontology check: {e(title)}</h1>"
+            f"<h1>Experimental ontology check: {e(title)}</h1>{formulas}"
             '<p class="muted">Facts from the source and the summary are filed under the summary\'s sections and '
             "compared section by section. Faithfulness = supported summary facts / all summary facts. Coverage = "
             "key source facts the summary states / all key source facts. Separate from the main evaluation; "
-            f'no 1-5 score.</p><div class="summary">{tiles}</div>{formulas}{errors}{skipped}'
+            f'no 1-5 score.</p><div class="summary">{tiles}</div>{errors}{skipped}'
             '<div class="card"><h2>By section</h2><table class="sim"><thead><tr><th>Section</th><th>Faithfulness'
             "</th><th>Coverage</th><th>Supported</th><th>Key facts covered</th><th>Contradicted</th>"
             f"<th>Unsupported</th></tr></thead><tbody>{rows}</tbody></table></div>"
